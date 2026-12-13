@@ -1,0 +1,29 @@
+name: Untested firmware report
+description: Say how GoXLRGB works on a firmware version other than 1.5.1.901. Reports that it works help too.
+title: "Firmware report: "
+labels: ["firmware"]
+body:
+  - type: input
+    id: details
+    attributes:
+      label: Versions
+      description: GoXLRGB fills this in when you come from its window.
+      placeholder: GoXLRGB 0.9.0, firmware 1.4.2.107, Windows build 26100
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How is it working?
+      options:
+        - Everything lights up as the picture shows
+        - Some lights are wrong
+        - Nothing lights up
+        - It caused another problem
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: What did you see?
+      description: If something's wrong, say which lights and which effect. A photo helps a lot.

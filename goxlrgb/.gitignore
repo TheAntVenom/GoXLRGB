@@ -1,0 +1,8 @@
+__pycache__/
+custom-utility/
+data/
+build/
+GoXLRGB.exe
+*.old.exe
+GoXLRGB.streamDeckPlugin
+GoXLRGB-Setup.exe

@@ -1,0 +1,33 @@
+name: Problem
+description: Something in GoXLRGB or its custom GoXLR Utility doesn't work.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: GoXLRGB 0.9.0, firmware 1.5.1.901, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: original
+    attributes:
+      label: Does it also happen with the original GoXLR Utility?
+      options:
+        - I haven't tried
+        - "No, only with GoXLRGB"
+        - "Yes, with both"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: 'Optional: the last lines of %LOCALAPPDATA%\GoXLRGB\service.log'
+      render: text

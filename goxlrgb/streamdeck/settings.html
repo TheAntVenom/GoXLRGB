@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GoXLRGB</title>
+<style>
+  body { margin: 0; padding: 10px 12px; background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", sans-serif; }
+  label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; margin-bottom: 10px; }
+  select, input { background: #3d3d3d; color: #eee; border: 1px solid #4d4d4d; border-radius: 4px; padding: 5px 6px; font: inherit; width: 100%; box-sizing: border-box; }
+  input[type=color] { height: 30px; padding: 2px; }
+  p { color: #9a9a9a; margin: 0 0 10px; line-height: 1.4; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<div data-action="effect" hidden>
+  <label>Effect <select data-setting="effect"></select></label>
+  <label>Press again <select data-setting="again"><option value="stop">Stops it</option><option value="nothing">Keeps playing</option></select></label>
+  <p id="none" hidden>Open GoXLRGB once to see your effects here.</p>
+</div>
+<div data-action="power" hidden>
+  <label>Pressing <select data-setting="way"><option value="toggle">Turns effects on or off</option><option value="on">Plays the last effect</option><option value="off">Stops, back to your profile</option></select></label>
+</div>
+<div data-action="next" hidden>
+  <label>Goes to <select data-setting="way"><option value="next">The next effect</option><option value="previous">The previous effect</option></select></label>
+</div>
+<div data-action="color" hidden>
+  <label>Color <input type="color" data-setting="color" value="#ff0000"></label>
+  <p>Colors whichever effect is chosen. It works for Fire, Flicker and Snake, as the others have their own colors.</p>
+</div>
+<div data-action="brightness" hidden>
+  <label>Pressing <select data-setting="way"><option value="up">Makes it brighter</option><option value="down">Makes it dimmer</option><option value="set">Sets it to</option></select></label>
+  <label><span id="amount">By (%)</span> <input type="number" data-setting="amount" min="1" max="100" step="1"></label>
+</div>
+<div data-action="open" hidden><p>Opens the GoXLRGB window, or brings it to the front.</p></div>
+<script>
+"use strict";
+let socket, id, action, settings = {}, inputs = [];
+
+const send = (event, extra) => socket.send(JSON.stringify({ event, context: id, action, ...extra }));
+const save = () => send("setSettings", { payload: settings });
+
+function showEffects(effects) {
+  const list = document.querySelector("[data-setting=effect]");
+  document.getElementById("none").hidden = effects.length > 0;
+  if (!effects.length) return;
+  const gone = settings.effect && !effects.some(e => e.name === settings.effect);
+  list.replaceChildren(...effects.map(e => new Option(e.title, e.name)));
+  if (gone) list.prepend(new Option((settings.title || "This effect") + " (deleted)", settings.effect));
+  if (action.endsWith(".effect") && !settings.effect) {
+    Object.assign(settings, { effect: effects[0].name, title: effects[0].title });
+    save();
+  }
+  list.value = settings.effect;
+}
+
+function showAmount() {
+  if (!action.endsWith(".brightness")) return;
+  const set = settings.way === "set", amount = document.querySelector("[data-setting=amount]");
+  document.getElementById("amount").textContent = set ? "To (%)" : "By (%)";
+  amount.min = set ? 5 : 1;
+  amount.placeholder = set ? 50 : 10;
+}
+
+function changed(input) {
+  let value = input.value;
+  if (input.type === "number" && value !== "") value = String(Math.min(Math.max(Number(value) || 0, input.min), input.max));
+  settings[input.dataset.setting] = value;
+  if (input.dataset.setting === "effect") settings.title = input.selectedOptions[0].textContent;
+  showAmount();
+  save();
+}
+
+// Stream Deck calls this.
+function connectElgatoStreamDeckSocket(port, uuid, register, info, actionInfo) {
+  const about = JSON.parse(actionInfo);
+  id = uuid;
+  action = about.action;
+  settings = about.payload.settings || {};
+  const part = document.querySelector(`[data-action=${action.split(".").pop()}]`);
+  part.hidden = false;
+  inputs = [...part.querySelectorAll("[data-setting]")];
+  for (const input of inputs) {
+    if (settings[input.dataset.setting]) input.value = settings[input.dataset.setting];
+    input.addEventListener("change", () => changed(input));
+  }
+  showAmount();
+  socket = new WebSocket("ws://127.0.0.1:" + port);
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ event: register, uuid }));
+    if (action.endsWith(".effect")) send("sendToPlugin", { payload: { want: "effects" } });
+  };
+  socket.onmessage = message => {
+    const data = JSON.parse(message.data);
+    if (data.event === "sendToPropertyInspector" && data.payload.effects) showEffects(data.payload.effects);
+  };
+}
+</script>
+</body>
+</html>
