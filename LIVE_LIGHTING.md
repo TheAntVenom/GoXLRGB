@@ -1,6 +1,6 @@
 # GoXLRGB: GoXLR Utility with live lighting
 
-A private copy of the [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility), based on
+A modified version of the [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility), based on
 v1.2.4, with one addition: another program can draw on every light, many times a second.
 
 The live lighting code was written with AI. The original project doesn't accept AI-written code, so
