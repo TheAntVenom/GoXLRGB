@@ -41,6 +41,7 @@ namespace GoXLRGB
         readonly TextBox litHex;
         readonly Slider litStrength;
         string shownLit = "";
+        bool LitOwn { get { return shownLit.Length == 6 && shownLit.All(Uri.IsHexDigit); } }  // a color code, not "darken", "brighten" or automatic
         bool filling, playing, gaming;
         string effect = "", shownHex = "", shownTitles = "", problem, fix = "", firmware = "", askedFirmware;
         DateTime problemUntil;
@@ -70,9 +71,12 @@ namespace GoXLRGB
             AutomationProperties.SetName(litHex, "Button color code"); AutomationProperties.SetName(litStrength, "Button color strength");
             litHex.KeyDown += (s, e) => { if (e.Key == Key.Enter) UseLitHex(); };
             litHex.LostKeyboardFocus += delegate { UseLitHex(); };
-            Find<Button>("LitPick").Click += delegate { string code; if (AskColor(shownLit, out code)) link.Change("lit_color", "#" + code); };
+            Find<Button>("LitPick").Click += delegate { string code; if (AskColor(LitOwn ? shownLit : "", out code)) link.Change("lit_color", "#" + code); };
             Find<Button>("LitAuto").Click += delegate { link.Change("lit_color", "default", "lit_strength", 100); };
-            Find<Button>("LitDark").Click += delegate { link.Change("lit_color", "#000000", "lit_strength", 50); };
+            Find<Button>("LitAdjust").Click += delegate { if (shownLit == "") link.Change("lit_color", "darken", "lit_strength", 50); };
+            Find<Button>("LitDark").Click += delegate { link.Change("lit_color", "darken"); };
+            Find<Button>("LitBright").Click += delegate { link.Change("lit_color", "brighten"); };
+            Find<Button>("LitColor").Click += delegate { if (!LitOwn) link.Change("lit_color", "#FFFFFF"); };
             litStrength.ValueChanged += delegate { Find<TextBlock>("LitStrengthText").Text = litStrength.Value.ToString("0") + "%"; if (!filling) link.Change("lit_strength", (int)litStrength.Value); };
             window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height);  // for small screens
             Find<Border>("Stage").Child = device;
@@ -196,10 +200,12 @@ namespace GoXLRGB
             }
             shownLit = (string)s["lit_color"];
             Find<StackPanel>("LitPart").Visibility = (string)s["mutes"] == "join" ? Visibility.Visible : Visibility.Collapsed;
-            Choose(Find<Button>("LitAuto"), shownLit == ""); Choose(Find<Button>("LitDark"), shownLit == "000000");
-            Find<Border>("LitShown").Visibility = shownLit != "" ? Visibility.Visible : Visibility.Collapsed;
-            if (shownLit != "") Find<Border>("LitShown").Background = new SolidColorBrush(Device.Parse(shownLit));
-            if (!litHex.IsKeyboardFocused) litHex.Text = shownLit == "" ? "" : "#" + shownLit;
+            Choose(Find<Button>("LitAuto"), shownLit == ""); Choose(Find<Button>("LitAdjust"), shownLit != "");
+            Choose(Find<Button>("LitDark"), shownLit == "darken"); Choose(Find<Button>("LitBright"), shownLit == "brighten"); Choose(Find<Button>("LitColor"), LitOwn);
+            Find<UniformGrid>("LitHow").Visibility = shownLit != "" ? Visibility.Visible : Visibility.Collapsed;
+            Find<DockPanel>("LitColorPart").Visibility = LitOwn ? Visibility.Visible : Visibility.Collapsed;
+            if (LitOwn) Find<Border>("LitShown").Background = new SolidColorBrush(Device.Parse(shownLit));
+            if (!litHex.IsKeyboardFocused) litHex.Text = LitOwn ? "#" + shownLit : "";
             effect = name;
             shownHex = code;
             filling = false;
@@ -275,9 +281,8 @@ namespace GoXLRGB
         void UseLitHex()
         {
             string code = litHex.Text.Trim().TrimStart('#');
-            if (code.Equals(shownLit, StringComparison.OrdinalIgnoreCase)) return;
-            if (code == "") link.Change("lit_color", "default");
-            else if (code.Length == 6 && code.All(Uri.IsHexDigit)) link.Change("lit_color", "#" + code);
+            if (code == "" || !LitOwn || code.Equals(shownLit, StringComparison.OrdinalIgnoreCase)) return;
+            if (code.Length == 6 && code.All(Uri.IsHexDigit)) link.Change("lit_color", "#" + code);
             else ShowProblem("A color code has 6 letters or numbers, like #FF8800");
         }
 

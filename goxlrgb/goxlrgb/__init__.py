@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 ROOT = Path(__file__).resolve().parent.parent
 # When this code last changed, so the window can tell if a running service is out of date.
 CODE = max(int(path.stat().st_mtime) for path in Path(__file__).parent.glob("*.py"))
