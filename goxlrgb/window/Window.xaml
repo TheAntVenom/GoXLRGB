@@ -143,6 +143,7 @@
         <WrapPanel x:Name="Groups" DockPanel.Dock="Top"/>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <Button x:Name="Save" Content="Save" MinWidth="92" FontWeight="SemiBold" Padding="18,9" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" ToolTip="Ctrl+S"/>
+          <Button x:Name="SaveNew" Content="Save as new" Margin="8,0,0,0" ToolTip="Keeps the effect you opened as it was, and saves this as another one (Ctrl+Shift+S)"/>
           <Button x:Name="Pause" Content="Pause" MinWidth="70" Margin="8,0,0,0" ToolTip="Hold the picture still while you work on it"/>
           <Button x:Name="Redo" DockPanel.Dock="Right" Content="Redo" Margin="8,0,0,0" ToolTip="Ctrl+Y"/>
           <Button x:Name="Undo" DockPanel.Dock="Right" Content="Undo" Margin="8,0,0,0" ToolTip="Ctrl+Z"/>

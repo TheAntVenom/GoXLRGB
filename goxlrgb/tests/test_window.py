@@ -237,6 +237,44 @@ class WindowTests(Folder):
         wait_for(lambda: not self.saved())
         self.assertEqual(self.do("status", "Flicker"), "[selected]")
 
+    def test_saving_as_new(self):
+        self.reads("State", "Stopped")
+        self.do("click", "NewEffect")
+        wait_for(lambda: self.do("popup") == "True")
+        self.do("click", "One color")
+        self.do("type", "EffectName", "Red")
+        self.do("click", "Use red")
+        self.do("click", "Save")
+        self.reads("Save", "Saved")
+        self.do("click", "Back")
+
+        # Open it, change the color, and keep both. The same name gets a number.
+        self.do("click", "Red")
+        self.do("click", "EditEffect")
+        self.reads("Save", "Saved")
+        self.do("click", "Use blue")
+        self.reads("Save", "Save")
+        self.do("click", "SaveNew")
+        self.reads("State", "Saved as Red 2")
+        self.reads("Save", "Saved")
+        self.do("picture", "save-as-new")
+        self.assertEqual([(d["name"], d["layers"][0]["colors"]) for d in self.saved()], [("Red", ["FF0000"]), ("Red 2", ["001FFF"])])
+
+        # From there it's the new one that changes, and undoing keeps its name. A name of your own is used as it is.
+        self.do("click", "Undo")
+        wait_for(lambda: self.light("A7") == "FF0000")
+        self.do("click", "Use green")
+        self.do("click", "Save")
+        wait_for(lambda: [d["layers"][0]["colors"][0] for d in self.saved()] == ["FF0000", "00FF14"])
+        self.reads("Save", "Saved")
+        self.do("type", "EffectName", "Purple")
+        self.do("click", "Use purple")
+        self.do("click", "SaveNew")
+        wait_for(lambda: [d["name"] for d in self.saved()] == ["Red", "Red 2", "Purple"])
+        self.reads("Save", "Saved")
+        self.do("click", "Back")
+        wait_for(lambda: self.do("status", "Purple") == "[selected]")
+
     def test_untested_firmware(self):
         self.reads("State", "Stopped")
         self.fake.mixers["FAKE"]["hardware"]["versions"]["firmware"] = [1, 4, 2, 107]

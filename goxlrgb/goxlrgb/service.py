@@ -267,7 +267,10 @@ class Service:
             self.changed.set()
             return {}
         if command == "save":
-            effect = self.library.save(request["design"], request.get("effect"))
+            design = clean(request["design"])
+            if request.get("as_new") is True:  # a copy can keep the original's name, and gets a number
+                design["name"] = self.library.free_name(design["name"])
+            effect = self.library.save(design, request.get("effect"))
             self.settings.update({"effect": effect, "playing": True})
             self.revision += 1
             self.changed.set()

@@ -140,6 +140,9 @@ class LibraryTests(Folder):
                 self.library.save(design({}, name=taken))
         self.assertEqual(self.library.free_name("Other name"), "Other name 2")
         self.assertEqual(len(self.library.free_name("x" * 40)), 40)
+        second = self.library.save(design({}, name="Other name 2"))
+        self.assertEqual(self.library.free_name("Other name 2"), "Other name 3")
+        self.library.delete(second)
         self.library.delete(effect)
         for gone in (lambda: self.library.delete(effect), lambda: self.library.save(design({}), effect)):
             with self.assertRaises(ValueError):

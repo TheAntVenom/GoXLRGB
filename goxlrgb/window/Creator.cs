@@ -84,7 +84,7 @@ namespace GoXLRGB
         StackPanel layerList, creatorFoot;
         WrapPanel groupChips, lookChips, mixChips, directionChips, creatorSwatches;
         TextBox nameBox, colorHex;
-        Button save, pause, undoButton, redoButton, addLayer, duplicateLayer, removeLayer, addColor, removeColor, pickColor, deleteEffect, copyText, newEffect, editEffect;
+        Button save, saveNew, pause, undoButton, redoButton, addLayer, duplicateLayer, removeLayer, addColor, removeColor, pickColor, deleteEffect, copyText, newEffect, editEffect;
         Slider layerSpeed, layerSize, layerStrength;
         TextBlock lightsTitle, creatorHint, colorsHint, layerSpeedText, layerSizeText, layerStrengthText, layerSizeName;
         Canvas ramp;
@@ -103,7 +103,7 @@ namespace GoXLRGB
             main = Find<Grid>("Main"); creatorPage = Find<Grid>("Creator"); layerList = Find<StackPanel>("Layers"); creatorFoot = Find<StackPanel>("CreatorFoot");
             groupChips = Find<WrapPanel>("Groups"); lookChips = Find<WrapPanel>("Looks"); mixChips = Find<WrapPanel>("Mixes"); directionChips = Find<WrapPanel>("Directions"); creatorSwatches = Find<WrapPanel>("ColorSwatches");
             nameBox = Find<TextBox>("EffectName"); colorHex = Find<TextBox>("ColorHex"); ramp = Find<Canvas>("Ramp");
-            save = Find<Button>("Save"); pause = Find<Button>("Pause"); undoButton = Find<Button>("Undo"); redoButton = Find<Button>("Redo");
+            save = Find<Button>("Save"); saveNew = Find<Button>("SaveNew"); pause = Find<Button>("Pause"); undoButton = Find<Button>("Undo"); redoButton = Find<Button>("Redo");
             addLayer = Find<Button>("AddLayer"); duplicateLayer = Find<Button>("DuplicateLayer"); removeLayer = Find<Button>("RemoveLayer");
             addColor = Find<Button>("AddColor"); removeColor = Find<Button>("RemoveColor"); pickColor = Find<Button>("PickLayerColor");
             deleteEffect = Find<Button>("DeleteEffect"); copyText = Find<Button>("CopyText"); newEffect = Find<Button>("NewEffect"); editEffect = Find<Button>("EditEffect");
@@ -117,6 +117,7 @@ namespace GoXLRGB
             editEffect.Click += delegate { string id = effect; link.Ask("design", reply => Later(() => OpenCreator(new Design((Json)reply["design"]), id)), "effect", id); };
             Find<Button>("Back").Click += delegate { LeaveCreator(CloseCreator); };
             save.Click += delegate { Save(null); };
+            saveNew.Click += delegate { SaveAsNew(); };
             pause.Click += delegate { paused = !paused; ShowDesign(); SendPreview(); };
             undoButton.Click += delegate { Step(undo, redo); };
             redoButton.Click += delegate { Step(redo, undo); };
@@ -282,6 +283,30 @@ namespace GoXLRGB
             if (editing == null) link.Ask("save", done, "design", request); else link.Ask("save", done, "design", request, "effect", editing);
         }
 
+        // Leaves the effect that was opened as it was last saved, and carries on with the new one.
+        void SaveAsNew()
+        {
+            if (editing == null) { Save(null); return; }
+            if (design.Name.Trim() == "") { ShowProblem("Give your effect a name first"); nameBox.Focus(); return; }
+            var sent = design.Copy();
+            link.Ask("save", reply => Later(() =>
+            {
+                if (design == null) return;
+                string old = sent.Name;
+                editing = (string)reply["effect"];
+                sent.Name = (string)((Json)reply["design"])["name"];
+                saved = Text(sent.ToJson());
+                // Undoing a change shouldn't bring back the original's name.
+                foreach (var step in undo.Concat(redo)) step.Name = sent.Name;
+                if (design.Name == old) design.Name = sent.Name;
+                lastEdit = null;
+                ShowDesign();
+                ShowProblem("Saved as " + sent.Name + ". You're editing the new one now");
+                nameBox.Focus();
+                nameBox.SelectAll();
+            }), "design", design.ToJson(), "as_new", true);
+        }
+
         void Delete()
         {
             if (Ask("Delete effect", "Delete " + design.Name.Trim() + "? This can't be undone.", false, "Delete", "Keep it") != 0) return;
@@ -384,6 +409,7 @@ namespace GoXLRGB
 
         void CreatorKey(object sender, KeyEventArgs e)
         {
+            if (design != null && e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { SaveAsNew(); e.Handled = true; return; }
             if (design == null || Keyboard.Modifiers != ModifierKeys.Control) return;
             bool typing = Keyboard.FocusedElement is TextBox;
             if (e.Key == Key.S) Save(null);
@@ -445,7 +471,7 @@ namespace GoXLRGB
             }
             pause.Content = paused ? "Play" : "Pause";
             undoButton.IsEnabled = undo.Count > 0; redoButton.IsEnabled = redo.Count > 0;
-            deleteEffect.Visibility = editing == null ? Visibility.Collapsed : Visibility.Visible;
+            deleteEffect.Visibility = saveNew.Visibility = editing == null ? Visibility.Collapsed : Visibility.Visible;
             save.Content = saved != null && !Unsaved ? "Saved" : "Save";
             fillingCreator = false;
         }

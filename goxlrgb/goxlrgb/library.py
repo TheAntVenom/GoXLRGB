@@ -1,6 +1,7 @@
 """The effects you've made. Saved in data/effects.json after every change."""
 import json
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -43,9 +44,11 @@ class Library:
         return name.casefold() in {n.casefold() for n in (*TITLES, *TITLES.values(), *others)}
 
     def free_name(self, name):
-        """The name, with a number if it's taken."""
+        """The name, with the next number if it's taken."""
         name, number = name or "My effect", 1
         free = name
+        if self.taken(free):
+            name = re.sub(r" \d+$", "", name)  # "Red 2" becomes "Red 3", not "Red 2 2"
         while self.taken(free):
             number += 1
             ending = f" {number}"
