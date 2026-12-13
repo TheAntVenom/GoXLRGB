@@ -347,6 +347,7 @@ class DrawingTests(unittest.TestCase):
 
     def test_lit_buttons_take_your_color_and_strength(self):
         effect, lit = make("flicker").frame(1), {"Cough": ((0, 0, 1), False)}
+        effect["buttons"]["Cough"] = "FF8040"  # bright enough that lit() leaves it alone
         under = service.to_rgb(effect["buttons"]["Cough"])
 
         def cough(color, strength):

@@ -34,7 +34,7 @@ class Pictures(test_window.WindowTests):
                 shots.append(shot.convert("RGB"))
         (HERE / "frame.png").unlink()
         step = round((times[-1] - times[0]) * 1000 / (frames - 1))
-        shots = [s.crop((230, 115, 846, 521)) for s in shots]  # only the GoXLR
+        shots = [s.crop((230, 145, 846, 551)) for s in shots]  # only the GoXLR
         wide = Image.new("RGB", (shots[0].width, shots[0].height * 3))
         for i in range(3):
             wide.paste(shots[i * frames // 3], (0, i * shots[0].height))
