@@ -247,6 +247,7 @@ class WindowTests(Folder):
         self.do("click", "Save")
         self.reads("Save", "Saved")
         self.do("click", "Back")
+        time.sleep(1)  # the list is about to get it
 
         # Open it, change the color, and keep both. The same name gets a number.
         self.do("click", "Red")
