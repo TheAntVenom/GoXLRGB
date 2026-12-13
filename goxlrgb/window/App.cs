@@ -38,6 +38,9 @@ namespace GoXLRGB
         readonly CheckBox startup;
         readonly System.Windows.Shapes.Ellipse dot;
         readonly Dictionary<string, RadioButton> mutes;
+        readonly TextBox litHex;
+        readonly Slider litStrength;
+        string shownLit = "";
         bool filling, playing, gaming;
         string effect = "", shownHex = "", shownTitles = "", problem, fix = "", firmware = "", askedFirmware;
         DateTime problemUntil;
@@ -63,6 +66,14 @@ namespace GoXLRGB
             speed = Find<Slider>("Speed"); brightness = Find<Slider>("Brightness"); updates = Find<Slider>("Updates"); updatesText = Find<TextBlock>("UpdatesText"); hex = Find<TextBox>("Hex");
             startup = Find<CheckBox>("Startup"); dot = Find<System.Windows.Shapes.Ellipse>("Dot");
             mutes = new Dictionary<string, RadioButton> { { "join", Find<RadioButton>("MuteJoin") }, { "normal", Find<RadioButton>("MuteNormal") }, { "cover", Find<RadioButton>("MuteCover") } };
+            litHex = Find<TextBox>("LitHex"); litStrength = Find<Slider>("LitStrength");
+            AutomationProperties.SetName(litHex, "Button color code"); AutomationProperties.SetName(litStrength, "Button color strength");
+            litHex.KeyDown += (s, e) => { if (e.Key == Key.Enter) UseLitHex(); };
+            litHex.LostKeyboardFocus += delegate { UseLitHex(); };
+            Find<Button>("LitPick").Click += delegate { string code; if (AskColor(shownLit, out code)) link.Change("lit_color", "#" + code); };
+            Find<Button>("LitAuto").Click += delegate { link.Change("lit_color", "default", "lit_strength", 100); };
+            Find<Button>("LitDark").Click += delegate { link.Change("lit_color", "#000000", "lit_strength", 50); };
+            litStrength.ValueChanged += delegate { Find<TextBlock>("LitStrengthText").Text = litStrength.Value.ToString("0") + "%"; if (!filling) link.Change("lit_strength", (int)litStrength.Value); };
             Find<Border>("Stage").Child = device;
             AutomationProperties.SetName(speed, "Speed"); AutomationProperties.SetName(brightness, "Brightness"); AutomationProperties.SetName(updates, "Updates a second"); AutomationProperties.SetName(hex, "Color code");
 
@@ -180,7 +191,14 @@ namespace GoXLRGB
                 brightness.Value = Convert.ToDouble(s["brightness"]);
                 updates.Value = Convert.ToDouble(s["updates"]);
                 mutes[(string)s["mutes"]].IsChecked = true;
+                litStrength.Value = Convert.ToDouble(s["lit_strength"]);
             }
+            shownLit = (string)s["lit_color"];
+            Find<StackPanel>("LitPart").Visibility = (string)s["mutes"] == "join" ? Visibility.Visible : Visibility.Collapsed;
+            Choose(Find<Button>("LitAuto"), shownLit == ""); Choose(Find<Button>("LitDark"), shownLit == "000000");
+            Find<Border>("LitShown").Visibility = shownLit != "" ? Visibility.Visible : Visibility.Collapsed;
+            if (shownLit != "") Find<Border>("LitShown").Background = new SolidColorBrush(Device.Parse(shownLit));
+            if (!litHex.IsKeyboardFocused) litHex.Text = shownLit == "" ? "" : "#" + shownLit;
             effect = name;
             shownHex = code;
             filling = false;
@@ -252,6 +270,15 @@ namespace GoXLRGB
         }
 
         // ------------------------------------------------ doing what you ask
+
+        void UseLitHex()
+        {
+            string code = litHex.Text.Trim().TrimStart('#');
+            if (code.Equals(shownLit, StringComparison.OrdinalIgnoreCase)) return;
+            if (code == "") link.Change("lit_color", "default");
+            else if (code.Length == 6 && code.All(Uri.IsHexDigit)) link.Change("lit_color", "#" + code);
+            else ShowProblem("A color code has 6 letters or numbers, like #FF8800");
+        }
 
         void UseHex()
         {

@@ -38,7 +38,7 @@ Your GoXLR profiles are never changed. Stop an effect, or close GoXLRGB's servic
 
 - **Five effects to start with:** Flicker, Fire, Rainbow wave, Snake and Color mash.
 - **Adjust them as they play:** color, speed, brightness, and how often the lights update.
-- **Keep track of your mutes:** muted buttons can stand out, look the way they do in your profile, or blend in.
+- **See what's muted or selected:** those buttons can stand out in a color and strength you choose for each effect, look the way they do in your profile, or blend in.
 - **Play Snake** on the faders.
 - **Start with Windows,** so your effect comes back by itself.
 

@@ -117,10 +117,25 @@
           <Slider x:Name="Brightness" Minimum="5" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"/>
           <DockPanel ToolTip="Fewer is lighter on your PC and GoXLR, but less smooth"><TextBlock x:Name="UpdatesText" DockPanel.Dock="Right"/><TextBlock Text="Updates a second" Foreground="#B9B9C3"/></DockPanel>
           <Slider x:Name="Updates" Minimum="5" Maximum="30" SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True" ToolTip="Fewer is lighter on your PC and GoXLR, but less smooth"/>
-          <TextBlock Style="{StaticResource Heading}" Text="Muted buttons" Margin="0,4,0,5"/>
-          <RadioButton x:Name="MuteJoin" GroupName="Mutes"><StackPanel><TextBlock Text="Stand out"/><TextBlock Style="{StaticResource Quiet}" Text="Join the effect in their own color" TextWrapping="Wrap"/></StackPanel></RadioButton>
-          <RadioButton x:Name="MuteNormal" GroupName="Mutes"><StackPanel><TextBlock Text="Same as my profile"/><TextBlock Style="{StaticResource Quiet}" Text="Every active button keeps its color" TextWrapping="Wrap"/></StackPanel></RadioButton>
-          <RadioButton x:Name="MuteCover" GroupName="Mutes"><StackPanel><TextBlock Text="Blend in"/><TextBlock Style="{StaticResource Quiet}" Text="You can't see what's muted" TextWrapping="Wrap"/></StackPanel></RadioButton>
+          <TextBlock Style="{StaticResource Heading}" Text="Muted and selected buttons" Margin="0,4,0,5"/>
+          <RadioButton x:Name="MuteJoin" GroupName="Mutes"><StackPanel><TextBlock Text="Stand out"/><TextBlock Style="{StaticResource Quiet}" Text="Give them a color, or darken them" TextWrapping="Wrap"/></StackPanel></RadioButton>
+          <StackPanel x:Name="LitPart" Margin="27,2,0,8" ToolTip="Each effect remembers its own">
+            <DockPanel Margin="0,0,0,8">
+              <Button x:Name="LitPick" DockPanel.Dock="Right" Content="Pick…" Margin="6,0,0,0" Padding="10,5" AutomationProperties.Name="Pick button color"/>
+              <Border x:Name="LitShown" DockPanel.Dock="Left" Width="30" CornerRadius="6" Margin="0,0,6,0" BorderBrush="#32323B" BorderThickness="1"/>
+              <Grid><TextBox x:Name="LitHex" MaxLength="7" Background="#1D1D23" Foreground="#ECECF1" BorderBrush="#32323B" CaretBrush="White" Padding="6,5" FontFamily="Consolas" VerticalContentAlignment="Center"/>
+                <TextBlock Text="Automatic" Foreground="#74747F" FontSize="12.5" Margin="9,0" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=LitHex}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+            </DockPanel>
+            <UniformGrid Rows="1" Margin="0,0,-6,8">
+              <Button x:Name="LitAuto" Content="Automatic" Margin="0,0,6,0" Padding="4,4" FontSize="12.5" ToolTip="Your profile's color, or white if that would be hard to see"/>
+              <Button x:Name="LitDark" Content="Darken" Margin="0,0,6,0" Padding="4,4" FontSize="12.5" ToolTip="Keeps the effect's colors, but darker. Strength sets how dark"/>
+            </UniformGrid>
+            <DockPanel><TextBlock x:Name="LitStrengthText" DockPanel.Dock="Right"/><TextBlock Text="Strength" Foreground="#B9B9C3"/></DockPanel>
+            <Slider x:Name="LitStrength" Minimum="5" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" ToolTip="Lower blends them into the effect"/>
+          </StackPanel>
+          <RadioButton x:Name="MuteNormal" GroupName="Mutes"><StackPanel><TextBlock Text="Same as my profile"/><TextBlock Style="{StaticResource Quiet}" Text="They keep your profile's colors" TextWrapping="Wrap"/></StackPanel></RadioButton>
+          <RadioButton x:Name="MuteCover" GroupName="Mutes"><StackPanel><TextBlock Text="Blend in"/><TextBlock Style="{StaticResource Quiet}" Text="You can't see what's muted or selected" TextWrapping="Wrap"/></StackPanel></RadioButton>
         </StackPanel></ScrollViewer>
       </Border>
     </Grid>

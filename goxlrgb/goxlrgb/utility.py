@@ -62,22 +62,44 @@ class Utility:
         self.conn = None
 
 
-def find_mutes(mixer):
-    """Muted buttons as {name: ((r, g, b), flashing)}, in the profile's own colors."""
+def find_lit(mixer):
+    """Muted and selected buttons as {name: ((r, g, b), flashing)}, in the profile's own colors."""
+    on = {}  # whether each one flashes
     states = {f"Fader{i}Mute": mixer["fader_status"][f]["mute_state"] for i, f in enumerate("ABCD", 1)}
     states["Cough"] = mixer["cough_button"]["state"]
-    mutes = {}
     for button, state in states.items():
         if state != "Unmuted":
-            color = mixer["lighting"]["buttons"][button]["colours"]["colour_one"]
-            mutes[button] = (tuple(int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)),
-                             state == "MutedToAll")
-    return mutes
+            on[button] = state == "MutedToAll"
+    if effects := mixer.get("effects"):
+        on[f"EffectSelect{effects['active_preset'][-1]}"] = False
+        for button, part in (("EffectFx", effects), ("EffectMegaphone", effects["current"]["megaphone"]),
+                             ("EffectRobot", effects["current"]["robot"]),
+                             ("EffectHardTune", effects["current"]["hard_tune"])):
+            if part["is_enabled"]:
+                on[button] = False
+    if sampler := mixer.get("sampler"):
+        bank = sampler["active_bank"]
+        on[f"SamplerSelect{bank}"] = False
+        if sampler["clear_active"]:
+            on["SamplerClear"] = True
+        for pad, state in sampler["banks"][bank].items():
+            if state["is_playing"] or state["is_recording"]:
+                on[f"Sampler{pad}"] = state["is_recording"]
+
+    lit, lighting = {}, mixer["lighting"]
+    for button, flashing in on.items():
+        # The sampler's pads use the colors of the chosen bank.
+        colors = lighting["buttons"].get(button) or lighting["sampler"][
+            button if button.startswith("SamplerSelect") else f"SamplerSelect{mixer['sampler']['active_bank']}"]
+        color = colors["colours"]["colour_one"]
+        lit[button] = tuple(int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)), flashing
+    return lit
 
 
-class MuteWatcher(threading.Thread):
-    """Keeps `mutes` up to date from the utility's live feed. `error` is set if it stops."""
-    WATCHED = ("/fader_status", "/cough_button", "/lighting", "/profile_name")
+class LitWatcher(threading.Thread):
+    """Keeps `lit` up to date from the utility's live feed. `error` is set if it stops."""
+    WATCHED = ("/fader_status", "/cough_button", "/lighting", "/profile_name", "/active_preset", "/is_enabled", "/active_bank",
+               "/clear_active", "/is_playing", "/is_recording")
 
     def __init__(self, port, serial):
         super().__init__(daemon=True)
@@ -114,7 +136,7 @@ class MuteWatcher(threading.Thread):
         if mixer is None:
             raise UtilityError("The GoXLR was disconnected")
         try:
-            self.mutes = find_mutes(mixer)
+            self.lit = find_lit(mixer)
             self.channels = {f: mixer["fader_status"][f]["channel"] for f in "ABCD"}
             self.volumes = dict(mixer["levels"]["volumes"])
         except (KeyError, TypeError, ValueError) as error:

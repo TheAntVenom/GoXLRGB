@@ -304,7 +304,7 @@ namespace GoXLRGB
                 ShowProblem("Saved as " + sent.Name + ". You're editing the new one now");
                 nameBox.Focus();
                 nameBox.SelectAll();
-            }), "design", design.ToJson(), "as_new", true);
+            }), "design", design.ToJson(), "as_new", true, "like", editing);
         }
 
         void Delete()

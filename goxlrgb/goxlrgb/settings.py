@@ -6,16 +6,16 @@ import re
 import threading
 
 from . import DATA
-from .effects import EFFECTS, TITLES, make
+from .effects import EFFECTS, TITLES, hexed, make, parse_color
 from .library import Library
 
 PLAYABLE = [name for name in EFFECTS if name != "show"]
 MUTES = ("join", "normal", "cover")
-LIMITS = {"speed": (0.1, 5), "brightness": (5, 100), "updates": (5, 30)}
-DEFAULTS = {"playing": False, "effect": "flicker", "colors": {}, "speeds": {}, "brightness": 100,
+LIMITS = {"speed": (0.1, 5), "brightness": (5, 100), "updates": (5, 30), "lit_strength": (5, 100)}
+DEFAULTS = {"playing": False, "effect": "flicker", "colors": {}, "speeds": {}, "lit": {}, "brightness": 100,
             "mutes": "join", "updates": 15,  # updates a second
             "firmware": []}  # untested versions the user wants to try
-CHANGES = {"playing", "effect", "color", "speed", "brightness", "mutes", "updates", "firmware"}
+CHANGES = {"playing", "effect", "color", "speed", "brightness", "mutes", "updates", "firmware", "lit_color", "lit_strength"}
 
 
 def check_number(name, value):
@@ -63,6 +63,8 @@ class Settings:
         for group, one in (("colors", "color"), ("speeds", "speed")):
             if isinstance(saved.get(group), dict):
                 changes += [{"effect": effect, one: value} for effect, value in saved[group].items()]
+        for effect, own in saved["lit"].items() if isinstance(saved.get("lit"), dict) else ():
+            changes += [{"effect": effect, f"lit_{one}": value} for one, value in own.items()] if isinstance(own, dict) else []
         changes += [{"effect": DEFAULTS["effect"]}, {"effect": saved.get("effect")}]
         for change in changes:
             try:
@@ -90,6 +92,18 @@ class Settings:
                 new["colors"][effect] = change["color"]
         if "speed" in change:
             new["speeds"][effect] = check_number("speed", change["speed"])
+        lit = new["lit"].get(effect, {})  # how muted and selected buttons stand out, also for each effect
+        if "lit_color" in change:
+            if change["lit_color"] == "default":
+                lit.pop("color", None)
+            else:
+                lit["color"] = hexed(parse_color(change["lit_color"]))
+        if "lit_strength" in change:
+            lit["strength"] = check_number("lit_strength", change["lit_strength"])
+        if lit:
+            new["lit"][effect] = lit
+        else:
+            new["lit"].pop(effect, None)
         for name in ("brightness", "updates"):
             if name in change:
                 new[name] = check_number(name, change[name])
@@ -117,12 +131,22 @@ class Settings:
         """For when an effect is deleted."""
         with self.lock:
             self.values["speeds"].pop(effect, None)
+            self.values["lit"].pop(effect, None)
         self.update({"effect": DEFAULTS["effect"]} if self.values["effect"] == effect else {})
+
+    def copy(self, effect, to):
+        """A new version of an effect starts with the same settings."""
+        with self.lock:
+            for group in ("speeds", "lit"):
+                if effect in self.values[group]:
+                    self.values[group][to] = copy.deepcopy(self.values[group][effect])
 
     def now(self):
         """The settings for the chosen effect."""
         values = self.values
         effect = values["effect"]
+        lit = values["lit"].get(effect, {})
         return {"playing": values["playing"], "effect": effect, "color": values["colors"].get(effect),
                 "speed": values["speeds"].get(effect, 1), "brightness": values["brightness"],
-                "mutes": values["mutes"], "updates": values["updates"]}
+                "mutes": values["mutes"], "updates": values["updates"],
+                "lit_color": lit.get("color", ""), "lit_strength": lit.get("strength", 100)}

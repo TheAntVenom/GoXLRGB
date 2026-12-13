@@ -237,6 +237,19 @@ class WindowTests(Folder):
         wait_for(lambda: not self.saved())
         self.assertEqual(self.do("status", "Flicker"), "[selected]")
 
+    def test_lit_button_options(self):
+        self.reads("State", "Stopped")
+        self.do("click", "Fire")
+        self.reads("State", "Playing")
+        self.fake.mute("B", "MutedToX")
+        self.do("click", "LitDark")
+        wait_for(lambda: '"color": "000000"' in (self.folder / "settings.json").read_text())
+        self.reads("LitStrengthText", "50%")
+        self.do("slide", "LitStrength", "60")
+        wait_for(lambda: '"strength": 60' in (self.folder / "settings.json").read_text())
+        time.sleep(0.5)
+        self.do("picture", "lit")
+
     def test_saving_as_new(self):
         self.reads("State", "Stopped")
         self.do("click", "NewEffect")

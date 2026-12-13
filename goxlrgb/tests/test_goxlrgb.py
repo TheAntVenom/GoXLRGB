@@ -16,6 +16,7 @@ from pathlib import Path
 from goxlrgb import ROOT, service, startup
 from goxlrgb.effects import BUTTONS, make
 from goxlrgb.settings import PLAYABLE, Settings
+from goxlrgb.utility import find_lit
 
 TEMP = ROOT / "build"
 MIXER = {
@@ -343,6 +344,47 @@ class DrawingTests(unittest.TestCase):
             for profile in ((1, 0, 0), (1, 0.07, 0), (1, 1, 1), (0, 0, 0), (0, 0, 1)):
                 chosen = service.mute_color(profile, background)
                 self.assertGreater(service.math.dist(chosen, background), 0.6, (effect, color, profile))
+
+    def test_lit_buttons_take_your_color_and_strength(self):
+        effect, lit = make("flicker").frame(1), {"Cough": ((0, 0, 1), False)}
+        under = service.to_rgb(effect["buttons"]["Cough"])
+
+        def cough(color, strength):
+            frame = service.finish(json.loads(json.dumps(effect)), "join", lit, (1, 0.3, 0), 100, 0, color, strength)
+            return service.to_rgb(frame["buttons"]["Cough"])
+        full, half = cough("00FF80", 100), cough("00FF80", 50)
+        self.assertEqual(full[0], 0)
+        self.assertAlmostEqual(full[2] / full[1], 0.5, delta=0.02)  # exactly the color chosen
+        for part, a, b in zip(half, under, full):
+            self.assertAlmostEqual(part, (a + b) / 2, delta=0.01)
+        for part, a in zip(cough("000000", 50), under):  # black only darkens
+            self.assertAlmostEqual(part, a / 2, delta=0.01)
+
+    def test_selected_buttons_are_lit(self):
+        mixer = copy.deepcopy(MIXER)
+        one = {"colours": {"colour_one": "00FF00"}}
+        pad = {"is_playing": False, "is_recording": False}
+        mixer["lighting"]["sampler"] = {f"SamplerSelect{b}": one for b in "ABC"}
+        mixer["effects"] = {"is_enabled": True, "active_preset": "Preset3", "current": {
+            "megaphone": {"is_enabled": False}, "robot": {"is_enabled": True}, "hard_tune": {"is_enabled": False}}}
+        mixer["sampler"] = {"active_bank": "B", "clear_active": False,
+                            "banks": {"B": {"TopLeft": {**pad, "is_playing": True}, "TopRight": pad}}}
+        self.assertEqual(set(find_lit(mixer)), {"EffectSelect3", "EffectFx", "EffectRobot", "SamplerSelectB", "SamplerTopLeft"})
+
+    def test_lit_settings_belong_to_each_effect(self):
+        with tempfile.TemporaryDirectory(dir=TEMP) as folder:
+            settings = Settings(Path(folder) / "settings.json")
+            settings.update({"effect": "fire", "lit_color": "#00ff80", "lit_strength": 40})
+            settings.update({"effect": "wave"})
+            self.assertEqual((settings.now()["lit_color"], settings.now()["lit_strength"]), ("", 100))
+            settings = Settings(settings.path)
+            settings.update({"effect": "fire"})
+            self.assertEqual((settings.now()["lit_color"], settings.now()["lit_strength"]), ("00FF80", 40))
+            settings.update({"lit_color": "default"})
+            self.assertEqual(settings.now()["lit_color"], "")
+            for bad in ({"lit_color": "nope"}, {"lit_strength": 0}):
+                with self.assertRaises(ValueError):
+                    settings.update(bad)
 
     def test_flashing_mutes_flash(self):
         levels = set()

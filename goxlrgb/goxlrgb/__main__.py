@@ -49,8 +49,10 @@ def build_parser():
         part.add_argument("--brightness", type=float, help="5 to 100")
         part.add_argument("--updates", type=float, help="updates a second, 5 to 30; fewer is lighter but less smooth")
         part.add_argument("--firmware", metavar="VERSION", help="try GoXLRGB on this untested firmware version")
-        part.add_argument("--mutes", choices=MUTES, help="join: muted buttons keep their own color; "
-                          "normal: active buttons look like your profile; cover: no difference")
+        part.add_argument("--mutes", choices=MUTES, help="muted and selected buttons. join: they stand out; "
+                          "normal: they look like your profile; cover: no difference")
+        part.add_argument("--lit-color", metavar="COLOR", help="the color they stand out in for this effect, or default")
+        part.add_argument("--lit-strength", type=float, metavar="PERCENT", help="how much they stand out for this effect, 5 to 100")
     commands.add_parser("stop", help="go back to your profile's lighting")
     commands.add_parser("status", help="show what's happening")
     commands.add_parser("quit", help="close the background service")
@@ -80,7 +82,7 @@ def run(parser, args):
             return ORIGINAL_IN_THE_WAY
         return 0
 
-    change = {k: v for k in ("effect", "color", "speed", "brightness", "updates", "mutes", "firmware")
+    change = {k: v for k in ("effect", "color", "speed", "brightness", "updates", "mutes", "firmware", "lit_color", "lit_strength")
               if (v := getattr(args, k, None)) is not None}
     if args.command == "set" and not change:
         parser.error("say what to change, for example --speed 0.5")

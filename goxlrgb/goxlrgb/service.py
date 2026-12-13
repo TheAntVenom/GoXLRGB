@@ -19,7 +19,7 @@ from .effects import COLORABLE, COLORS, TITLES, hexed, lit, make, parse_color, s
 from .game import Game
 from .layers import GROUPS, LOOKS, MIXES, MOST_COLORS, MOST_LAYERS, STARTERS, Layers, clean, from_text, surprise, to_text
 from .settings import PLAYABLE, Settings
-from .utility import PORT, MuteWatcher, Utility, UtilityError
+from .utility import PORT, LitWatcher, Utility, UtilityError
 
 PIPE = os.environ.get("GOXLRGB_PIPE") or r"\\.\pipe\GoXLRGB"  # tests use another one
 log = logging.getLogger("goxlrgb")
@@ -72,18 +72,23 @@ def dim(value, scale):
     return lit(c * scale for c in to_rgb(value)) if isinstance(value, str) else value
 
 
-def finish(frame, look, mutes, background, brightness, now):
-    """Apply the mute look and brightness to an effect's frame."""
+def finish(frame, look, lit_buttons, background, brightness, now, color="", strength=100):
+    """Apply the brightness, and the look of muted and selected buttons, to an effect's frame. Without a color of your
+    own, each button uses the profile's. Less strength mixes in more of the effect."""
     if brightness < 100:
         frame = dim(frame, brightness / 100)
     frame["cover_lit_buttons"] = look != "normal"
     if look == "join":
-        for button, (color, flashing) in mutes.items():
+        for button, (own, flashing) in lit_buttons.items():
             # Follow the effect's light and dark, but never get too dark to see.
-            level = 0.45 + 0.55 * max(to_rgb(frame["buttons"][button]))
+            under = to_rgb(frame["buttons"][button])
+            level = 0.45 + 0.55 * max(under)
+            over = to_rgb(color) if color else mute_color(own, background)
             if flashing and now * 2 % 2 >= 1:
+                if not any(over):
+                    continue  # flashes between darkened and not
                 level *= 0.2
-            frame["buttons"][button] = lit(c * level for c in mute_color(color, background))
+            frame["buttons"][button] = lit(u + (c * level - u) * strength / 100 for c, u in zip(over, under))
     return frame
 
 
@@ -151,7 +156,7 @@ class Service:
         self.serial = full[0]
         # Make sure frames are accepted first, so waiting doesn't open a live feed on every try.
         self.utility.light(self.serial, {})
-        self.watcher = MuteWatcher(self.port, self.serial)
+        self.watcher = LitWatcher(self.port, self.serial)
         self.watcher.start()
 
     def disconnect(self):
@@ -204,8 +209,8 @@ class Service:
                     frame = finish(preview.now(), "cover", {}, None, wanted["brightness"], now)
                 else:
                     seconds += passed * wanted["speed"] * effect.speed
-                    frame = finish(effect.frame(seconds), wanted["mutes"], self.watcher.mutes,
-                                   self.main(), wanted["brightness"], now)
+                    frame = finish(effect.frame(seconds), wanted["mutes"], self.watcher.lit, self.main(),
+                                   wanted["brightness"], now, wanted["lit_color"], wanted["lit_strength"])
                 self.utility.light(self.serial, frame)
                 self.shown = frame
                 self.say("playing")
@@ -271,6 +276,8 @@ class Service:
             if request.get("as_new") is True:  # a copy can keep the original's name, and gets a number
                 design["name"] = self.library.free_name(design["name"])
             effect = self.library.save(design, request.get("effect"))
+            if request.get("like"):
+                self.settings.copy(request["like"], effect)
             self.settings.update({"effect": effect, "playing": True})
             self.revision += 1
             self.changed.set()
