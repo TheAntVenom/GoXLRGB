@@ -241,6 +241,7 @@ class WindowTests(Folder):
         self.reads("State", "Stopped")
         self.do("click", "Fire")
         self.reads("State", "Playing")
+        self.do("click", "red")  # the fullest the right side gets
         self.fake.mute("B", "MutedToX")
         self.do("click", "LitDark")
         wait_for(lambda: '"color": "000000"' in (self.folder / "settings.json").read_text())

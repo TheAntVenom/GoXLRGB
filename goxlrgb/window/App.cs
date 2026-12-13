@@ -74,6 +74,7 @@ namespace GoXLRGB
             Find<Button>("LitAuto").Click += delegate { link.Change("lit_color", "default", "lit_strength", 100); };
             Find<Button>("LitDark").Click += delegate { link.Change("lit_color", "#000000", "lit_strength", 50); };
             litStrength.ValueChanged += delegate { Find<TextBlock>("LitStrengthText").Text = litStrength.Value.ToString("0") + "%"; if (!filling) link.Change("lit_strength", (int)litStrength.Value); };
+            window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height);  // for small screens
             Find<Border>("Stage").Child = device;
             AutomationProperties.SetName(speed, "Speed"); AutomationProperties.SetName(brightness, "Brightness"); AutomationProperties.SetName(updates, "Updates a second"); AutomationProperties.SetName(hex, "Color code");
 
