@@ -82,7 +82,8 @@ impl TUSBAudioGoXLR {
                     warn!("Channel has been Disconnected");
                     break false;
                 }
-                Err(_) => continue,
+                // Sleep very briefly, so this doesn't use a whole core while waiting.
+                Err(_) => thread::sleep(Duration::from_micros(200)),
             }
         }
     }

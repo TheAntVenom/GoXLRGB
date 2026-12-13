@@ -457,8 +457,8 @@ impl WindowProc for GoXLRWindowProc {
                 debug!("Received WM_ENDSESSION from Windows, Doing nothing..");
             }
             WM_POWERBROADCAST => {
-                debug!("Received POWER Broadcast from Windows");
                 let param = wparam.0 as *const u32 as u32;
+                debug!("Received POWER Broadcast from Windows: {}", param);
                 if param == PBT_APMSUSPEND {
                     debug!("Suspend Requested by Windows, Handling..");
                     let (tx, mut rx) = oneshot::channel();

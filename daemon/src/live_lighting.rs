@@ -25,6 +25,12 @@ const FADER_LIGHTS: usize = 15;
 /// The profile's lighting returns if no frame arrives for this long.
 const TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long frames are refused for after being told the PC is going to sleep. This has to end by
+/// itself, as Windows doesn't always say that it woke up (or that it never managed to sleep).
+pub const SLEEP_PAUSE: Duration = Duration::from_secs(10);
+/// There's nothing to come back for after this one.
+pub const SHUTDOWN_PAUSE: Duration = Duration::from_secs(3600);
+
 type Rgb = [u8; 3];
 
 #[derive(Debug)]

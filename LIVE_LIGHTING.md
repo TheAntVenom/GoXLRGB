@@ -36,7 +36,8 @@ Send this to the normal API (`POST /api/command` or the websocket):
 - Send `null` instead of a frame to stop. It also stops if no frame arrives for 2 seconds.
 - The profile is never changed.
 - `cover_lit_buttons` also draws over muted and selected buttons, which hides what's muted.
-- It's refused while the PC sleeps or shuts down, and during firmware updates.
+- It's refused for 10 seconds after Windows says it's going to sleep, and during shutdown and firmware
+  updates.
 - A frame takes about 24 ms, so 30 a second is a sensible limit.
 - It only works on a full size GoXLR with firmware 1.5.1.901, the only one it was tested on.
 

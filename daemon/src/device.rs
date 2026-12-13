@@ -38,7 +38,7 @@ use crate::files::find_file_in_path;
 use crate::firmware::firmware_update::{
     FirmwareMessages, HardwareProgressResponse, ProgressResponse, ValidateUploadChunkResponse,
 };
-use crate::live_lighting::{LiveLighting, PER_LIGHT_STYLE};
+use crate::live_lighting::{LiveLighting, PER_LIGHT_STYLE, SHUTDOWN_PAUSE, SLEEP_PAUSE};
 use crate::mic_profile::{DEFAULT_MIC_PROFILE_NAME, MicProfileAdapter};
 use crate::profile::{
     DEFAULT_PROFILE_NAME, ProfileAdapter, usb_to_standard_button, version_newer_or_equal_to,
@@ -64,7 +64,7 @@ pub struct Device<'a> {
     tap_tempo: VecDeque<Instant>,
 
     live_lighting: Option<LiveLighting>,
-    live_lighting_paused: bool,
+    live_lighting_paused_until: Option<Instant>,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -234,7 +234,7 @@ impl<'a> Device<'a> {
             tap_tempo: VecDeque::with_capacity(4),
 
             live_lighting: None,
-            live_lighting_paused: false,
+            live_lighting_paused_until: None,
         };
 
         device.apply_profile(None).await?;
@@ -372,7 +372,7 @@ impl<'a> Device<'a> {
 
     pub async fn shutdown(&mut self, avoid_save: bool) {
         debug!("Shutting Down Device: {}", self.hardware.serial_number);
-        self.pause_live_lighting().await;
+        self.pause_live_lighting(SHUTDOWN_PAUSE).await;
 
         let commands = self
             .settings
@@ -384,7 +384,7 @@ impl<'a> Device<'a> {
 
     pub async fn sleep(&mut self) {
         debug!("Sleeping...");
-        self.pause_live_lighting().await;
+        self.pause_live_lighting(SLEEP_PAUSE).await;
 
         let commands = self
             .settings
@@ -396,7 +396,7 @@ impl<'a> Device<'a> {
 
     pub async fn wake(&mut self) {
         debug!("Waking...");
-        self.live_lighting_paused = false;
+        self.live_lighting_paused_until = None;
 
         let commands = self
             .settings
@@ -3679,7 +3679,10 @@ impl<'a> Device<'a> {
             return Ok(());
         };
 
-        if self.live_lighting_paused {
+        if self
+            .live_lighting_paused_until
+            .is_some_and(|until| Instant::now() < until)
+        {
             bail!("Live lighting is paused while the PC sleeps or shuts down");
         }
 
@@ -3732,8 +3735,8 @@ impl<'a> Device<'a> {
         Ok(())
     }
 
-    async fn pause_live_lighting(&mut self) {
-        self.live_lighting_paused = true;
+    async fn pause_live_lighting(&mut self, duration: Duration) {
+        self.live_lighting_paused_until = Some(Instant::now() + duration);
         if self.live_lighting.is_some()
             && let Err(e) = self.stop_live_lighting().await
         {
@@ -4507,6 +4510,13 @@ mod tests {
         assert!(device.set_live_lighting(frame("123456")).await.is_err());
         assert!(take(&sent).is_empty());
         device.wake().await;
+        device.set_live_lighting(frame("123456")).await.unwrap();
+        take(&sent);
+
+        // Windows doesn't always say it woke up, so the pause also ends by itself.
+        device.sleep().await;
+        assert!(device.set_live_lighting(frame("123456")).await.is_err());
+        device.live_lighting_paused_until = Some(Instant::now());
         device.set_live_lighting(frame("123456")).await.unwrap();
         take(&sent);
 
