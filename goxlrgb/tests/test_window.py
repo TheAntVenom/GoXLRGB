@@ -243,17 +243,13 @@ class WindowTests(Folder):
         self.reads("State", "Playing")
         self.do("click", "red")  # the fullest the right side gets
         self.fake.mute("B", "MutedToX")
-        self.do("click", "LitAdjust")
-        wait_for(lambda: '"color": "darken"' in (self.folder / "settings.json").read_text())
+        self.do("click", "LitOwn")
+        wait_for(lambda: '"color": "000000"' in (self.folder / "settings.json").read_text())
         self.reads("LitStrengthText", "50%")
         self.do("slide", "LitStrength", "60")
         wait_for(lambda: '"strength": 60' in (self.folder / "settings.json").read_text())
-        self.do("click", "LitBright")
         time.sleep(0.7)
         self.do("picture", "lit")
-        self.do("click", "LitColor")
-        time.sleep(0.7)
-        self.do("picture", "lit-color")
 
     def test_saving_as_new(self):
         self.reads("State", "Stopped")

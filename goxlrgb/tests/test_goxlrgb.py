@@ -357,11 +357,9 @@ class DrawingTests(unittest.TestCase):
         self.assertAlmostEqual(full[2] / full[1], 0.5, delta=0.02)  # exactly the color chosen
         for part, a, b in zip(half, under, full):
             self.assertAlmostEqual(part, (a + b) / 2, delta=0.01)
-        for part, a in zip(cough("darken", 50), under):
+        for part, a in zip(cough("000000", 50), under):
             self.assertAlmostEqual(part, a / 2, delta=0.01)
 
-        self.assertGreater(sum(cough("brighten", 100)), sum(cough("brighten", 50)))
-        self.assertGreater(sum(cough("brighten", 50)), sum(under))
 
     def test_selected_buttons_are_lit(self):
         mixer = copy.deepcopy(MIXER)
@@ -385,8 +383,6 @@ class DrawingTests(unittest.TestCase):
             self.assertEqual((settings.now()["lit_color"], settings.now()["lit_strength"]), ("00FF80", 40))
             settings.update({"lit_color": "default"})
             self.assertEqual(settings.now()["lit_color"], "")
-            settings.update({"lit_color": "#000000"})
-            self.assertEqual(settings.now()["lit_color"], "darken")
             for bad in ({"lit_color": "nope"}, {"lit_strength": 0}):
                 with self.assertRaises(ValueError):
                     settings.update(bad)

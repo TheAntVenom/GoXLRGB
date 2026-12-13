@@ -51,7 +51,7 @@ def build_parser():
         part.add_argument("--firmware", metavar="VERSION", help="try GoXLRGB on this untested firmware version")
         part.add_argument("--mutes", choices=MUTES, help="muted and selected buttons. join: they stand out; "
                           "normal: they look like your profile; cover: no difference")
-        part.add_argument("--lit-color", metavar="COLOR", help="the color they stand out in for this effect, or darken, brighten or default")
+        part.add_argument("--lit-color", metavar="COLOR", help="the color they stand out in for this effect, or default; black darkens them")
         part.add_argument("--lit-strength", type=float, metavar="PERCENT", help="how much they stand out for this effect, 5 to 100")
     commands.add_parser("stop", help="go back to your profile's lighting")
     commands.add_parser("status", help="show what's happening")

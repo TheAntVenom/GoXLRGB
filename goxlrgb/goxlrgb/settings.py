@@ -96,11 +96,10 @@ class Settings:
         if "lit_color" in change:
             if change["lit_color"] == "default":
                 lit.pop("color", None)
-            elif change["lit_color"] in ("darken", "brighten"):  # the effect's own colors, changed
-                lit["color"] = change["lit_color"]
             else:
-                color = hexed(parse_color(change["lit_color"]))
-                lit["color"] = "darken" if color == "000000" else color
+                # The names are from a version that was never released.
+                color = {"darken": "000000", "brighten": "FFFFFF"}.get(change["lit_color"], change["lit_color"])
+                lit["color"] = hexed(parse_color(color))
         if "lit_strength" in change:
             lit["strength"] = check_number("lit_strength", change["lit_strength"])
         if lit:

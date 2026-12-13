@@ -83,15 +83,11 @@ def finish(frame, look, lit_buttons, background, brightness, now, color="", stre
             # Follow the effect's light and dark, but never get too dark to see.
             under = to_rgb(frame["buttons"][button])
             level = 0.45 + 0.55 * max(under)
-            off = flashing and now * 2 % 2 >= 1
-            if color in ("darken", "brighten"):
-                if off:
-                    continue  # flashes between changed and not
-                # Lighter as well as brighter, as the effect may already be at its brightest.
-                over, level = (0, 0, 0) if color == "darken" else [(1 + c) / 2 for c in pure(under)], 1
-            else:
-                over = to_rgb(color) if color else mute_color(own, background)
-                level *= 0.2 if off else 1
+            over = to_rgb(color) if color else mute_color(own, background)
+            if flashing and now * 2 % 2 >= 1:
+                if not any(over):
+                    continue  # black flashes between darker and not
+                level *= 0.2
             frame["buttons"][button] = lit(u + (c * level - u) * strength / 100 for c, u in zip(over, under))
     return frame
 
