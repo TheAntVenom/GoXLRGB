@@ -39,7 +39,8 @@ Send this to the normal API (`POST /api/command` or the websocket):
 - It's refused for 10 seconds after Windows says it's going to sleep, and during shutdown and firmware
   updates.
 - A frame takes about 24 ms, so 30 a second is a sensible limit.
-- It only works on a full size GoXLR with firmware 1.5.1.901, the only one it was tested on.
+- It needs a full size GoXLR with firmware 1.3.40 or newer, as older ones have another colour format. It was only
+  tested on 1.5.1.901, so please warn people who have another version.
 
 Most of the code is in `daemon/src/live_lighting.rs`, and `set_live_lighting` in `daemon/src/device.rs`.
 

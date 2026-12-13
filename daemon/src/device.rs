@@ -3686,10 +3686,10 @@ impl<'a> Device<'a> {
             bail!("Live lighting is paused while the PC sleeps or shuts down");
         }
 
-        // The layout was worked out from, and checked on, this firmware only.
-        let firmware = VersionNumber(1, 5, Some(1), Some(901));
-        if self.is_device_mini() || self.hardware.versions.firmware != firmware {
-            bail!("Live lighting needs a full size GoXLR with firmware 1.5.1.901");
+        // The layout was worked out from, and checked on, firmware 1.5.1.901. Anything with the same
+        // colour format probably works too, so it's up to whoever sends frames to warn about others.
+        if self.is_device_mini() || !self.device_supports_animations() {
+            bail!("Live lighting needs a full size GoXLR with firmware 1.3.40 or newer");
         }
 
         let live = LiveLighting::parse(&frame)?;
