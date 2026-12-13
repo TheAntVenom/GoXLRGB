@@ -151,6 +151,9 @@ pub enum DaemonCommand {
     ApplySampleChange,
 
     HandleMacOSAggregates(bool),
+
+    /// Opens the GoXLRGB window, which controls live lighting.
+    OpenLighting,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -43,6 +43,12 @@ Send this to the normal API (`POST /api/command` or the websocket):
 
 Most of the code is in `daemon/src/live_lighting.rs`, and `set_live_lighting` in `daemon/src/device.rs`.
 
+## The GoXLRGB button
+
+`daemon/web-content/goxlrgb.js` adds a button after Help on the System tab, and `index.html` loads it. The other web files
+are untouched, so when updating them, keep `goxlrgb.js` and its line in `index.html`. The button sends
+`{"Daemon": "OpenLighting"}`, which opens `GoXLRGB.exe` from the utility's folder or the one above it.
+
 ## Building on Windows
 
 Needs Rust and the Visual Studio C++ build tools.

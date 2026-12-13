@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -32,6 +34,25 @@ pub const SLEEP_PAUSE: Duration = Duration::from_secs(10);
 pub const SHUTDOWN_PAUSE: Duration = Duration::from_secs(3600);
 
 type Rgb = [u8; 3];
+
+const WINDOW: &str = "GoXLRGB.exe";
+
+/// It's either in our folder or the one above.
+fn find_window(our_folder: &Path) -> Option<PathBuf> {
+    let folders = our_folder.ancestors().take(2);
+    folders.map(|f| f.join(WINDOW)).find(|p| p.is_file())
+}
+
+/// Opens the GoXLRGB window. If it's already open, it comes to the front instead.
+pub fn open_window() -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let our_folder = exe.parent().context("The utility has no folder")?;
+    let window = find_window(our_folder).context("GoXLRGB wasn't found next to the utility")?;
+
+    let folder = window.parent().unwrap_or(our_folder);
+    Command::new(&window).current_dir(folder).spawn()?;
+    Ok(())
+}
 
 #[derive(Debug)]
 pub struct LiveLighting {
@@ -306,6 +327,20 @@ mod tests {
             );
         }
         assert!(serde_json::from_str::<LiveFrame>(r#"{"fader": {}}"#).is_err());
+    }
+
+    #[test]
+    fn window_is_found_beside_or_above() {
+        let top = std::env::temp_dir().join(format!("goxlrgb-window-{}", std::process::id()));
+        let deep = top.join("a/b");
+        std::fs::create_dir_all(&deep).unwrap();
+        assert_eq!(find_window(&deep), None);
+        std::fs::write(top.join(WINDOW), "").unwrap();
+        assert_eq!(find_window(&deep), None); // two folders up is too far
+        assert_eq!(find_window(&top.join("a")), Some(top.join(WINDOW)));
+        std::fs::write(deep.join(WINDOW), "").unwrap();
+        assert_eq!(find_window(&deep), Some(deep.join(WINDOW)));
+        std::fs::remove_dir_all(&top).unwrap();
     }
 
     #[test]
