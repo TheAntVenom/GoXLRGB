@@ -177,6 +177,12 @@ pub trait GoXLRCommands: ExecutableGoXLR {
         Ok(())
     }
 
+    /// Sets the style byte directly, for styles which set_fader_display_mode can't express.
+    fn set_fader_display_style(&mut self, fader: FaderName, style: u8) -> Result<()> {
+        self.request_data(Command::SetFaderDisplayMode(fader), &[style, 0])?;
+        Ok(())
+    }
+
     fn set_fader_scribble(&mut self, fader: FaderName, data: [u8; 1024]) -> Result<()> {
         // Dump it, see what happens..
         self.request_data(Command::SetScribble(fader), &data)?;

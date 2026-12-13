@@ -13,8 +13,8 @@ use tokio::sync::mpsc::Sender;
 use tokio::time::Instant;
 
 use goxlr_ipc::{
-    Display, FaderStatus, GoXLRCommand, HardwareStatus, Levels, MicSettings, MixerStatus,
-    SampleProcessState, Settings,
+    Display, FaderStatus, GoXLRCommand, HardwareStatus, Levels, LiveFrame, MicSettings,
+    MixerStatus, SampleProcessState, Settings,
 };
 use goxlr_profile_loader::components::mute::MuteFunction;
 use goxlr_types::{
@@ -38,6 +38,7 @@ use crate::files::find_file_in_path;
 use crate::firmware::firmware_update::{
     FirmwareMessages, HardwareProgressResponse, ProgressResponse, ValidateUploadChunkResponse,
 };
+use crate::live_lighting::{LiveLighting, PER_LIGHT_STYLE};
 use crate::mic_profile::{DEFAULT_MIC_PROFILE_NAME, MicProfileAdapter};
 use crate::profile::{
     DEFAULT_PROFILE_NAME, ProfileAdapter, usb_to_standard_button, version_newer_or_equal_to,
@@ -61,6 +62,9 @@ pub struct Device<'a> {
 
     last_sample_error: Option<String>,
     tap_tempo: VecDeque<Instant>,
+
+    live_lighting: Option<LiveLighting>,
+    live_lighting_paused: bool,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -228,6 +232,9 @@ impl<'a> Device<'a> {
 
             last_sample_error: None,
             tap_tempo: VecDeque::with_capacity(4),
+
+            live_lighting: None,
+            live_lighting_paused: false,
         };
 
         device.apply_profile(None).await?;
@@ -365,6 +372,7 @@ impl<'a> Device<'a> {
 
     pub async fn shutdown(&mut self, avoid_save: bool) {
         debug!("Shutting Down Device: {}", self.hardware.serial_number);
+        self.pause_live_lighting().await;
 
         let commands = self
             .settings
@@ -376,6 +384,7 @@ impl<'a> Device<'a> {
 
     pub async fn sleep(&mut self) {
         debug!("Sleeping...");
+        self.pause_live_lighting().await;
 
         let commands = self
             .settings
@@ -387,6 +396,7 @@ impl<'a> Device<'a> {
 
     pub async fn wake(&mut self) {
         debug!("Waking...");
+        self.live_lighting_paused = false;
 
         let commands = self
             .settings
@@ -451,6 +461,11 @@ impl<'a> Device<'a> {
     pub async fn update_state(&mut self) -> Result<bool> {
         let mut state_updated = false;
         let mut refresh_colour_map = false;
+
+        if self.live_lighting.as_ref().is_some_and(|l| l.expired()) {
+            info!("No live lighting received, returning to the profile");
+            self.stop_live_lighting().await?;
+        }
 
         // Update any audio related states..
         if let Some(audio_handler) = &mut self.audio_handler {
@@ -3139,7 +3154,10 @@ impl<'a> Device<'a> {
     }
 
     fn update_button_states(&mut self) -> Result<()> {
-        let button_states = self.create_button_states();
+        let mut button_states = self.create_button_states();
+        if let Some(live) = &self.live_lighting {
+            live.apply_states(&mut button_states);
+        }
         self.goxlr.set_button_states(button_states)?;
         Ok(())
     }
@@ -3611,6 +3629,12 @@ impl<'a> Device<'a> {
     }
 
     fn set_fader_display_from_profile(&mut self, fader: FaderName) -> Result<()> {
+        if let Some(live) = &self.live_lighting
+            && live.has_fader(fader)
+        {
+            return self.goxlr.set_fader_display_style(fader, PER_LIGHT_STYLE);
+        }
+
         self.goxlr.set_fader_display_mode(
             fader,
             self.profile.is_fader_gradient(fader),
@@ -3627,7 +3651,14 @@ impl<'a> Device<'a> {
         let blank_mute = self.is_device_mini() || lock_faders;
 
         let use_1_3_40_format = self.device_supports_animations();
-        let colour_map = self.profile.get_colour_map(use_1_3_40_format, blank_mute);
+        let mut colour_map = self.profile.get_colour_map(use_1_3_40_format, blank_mute);
+
+        if let Some(live) = &self.live_lighting {
+            let dark: Vec<FaderName> = FaderName::iter()
+                .filter(|f| blank_mute && self.profile.get_fader_mute_state(*f) == Muted)
+                .collect();
+            live.apply_colours(&mut colour_map, &self.create_button_states(), &dark);
+        }
 
         if use_1_3_40_format {
             self.goxlr.set_button_colours_1_3_40(colour_map)?;
@@ -3640,7 +3671,87 @@ impl<'a> Device<'a> {
         Ok(())
     }
 
+    pub async fn set_live_lighting(&mut self, frame: Option<LiveFrame>) -> Result<()> {
+        let Some(frame) = frame else {
+            if self.live_lighting.is_some() {
+                self.stop_live_lighting().await?;
+            }
+            return Ok(());
+        };
+
+        if self.live_lighting_paused {
+            bail!("Live lighting is paused while the PC sleeps or shuts down");
+        }
+
+        // The layout was worked out from, and checked on, this firmware only.
+        let firmware = VersionNumber(1, 5, Some(1), Some(901));
+        if self.is_device_mini() || self.hardware.versions.firmware != firmware {
+            bail!("Live lighting needs a full size GoXLR with firmware 1.5.1.901");
+        }
+
+        let live = LiveLighting::parse(&frame)?;
+        let previous = self.live_lighting.replace(live);
+        let same_lights = match (&previous, &self.live_lighting) {
+            (Some(old), Some(new)) => old.same_lights(new),
+            _ => false,
+        };
+
+        let result = self
+            .draw_live_lighting(previous.is_none(), same_lights)
+            .await;
+        if result.is_err() {
+            // Don't leave it half drawn. The next frame will set everything up again.
+            let _ = self.stop_live_lighting().await;
+        }
+        result
+    }
+
+    async fn draw_live_lighting(&mut self, starting: bool, same_lights: bool) -> Result<()> {
+        if starting && self.profile_has_animation() {
+            // The built in animations would draw over us.
+            self.goxlr
+                .set_animation_mode(false, AnimationMode::None, 0, 0, WaterFallDir::Off)?;
+        }
+
+        self.load_colour_map().await?;
+        if !same_lights {
+            self.set_all_fader_display_from_profile()?;
+            self.update_button_states()?;
+        }
+        Ok(())
+    }
+
+    async fn stop_live_lighting(&mut self) -> Result<()> {
+        self.live_lighting = None;
+        self.load_colour_map().await?;
+        self.set_all_fader_display_from_profile()?;
+        self.update_button_states()?;
+        if self.profile_has_animation() {
+            self.load_animation(true).await?;
+        }
+        Ok(())
+    }
+
+    async fn pause_live_lighting(&mut self) {
+        self.live_lighting_paused = true;
+        if self.live_lighting.is_some()
+            && let Err(e) = self.stop_live_lighting().await
+        {
+            warn!("Unable to stop live lighting: {}", e);
+        }
+    }
+
+    fn profile_has_animation(&self) -> bool {
+        self.device_supports_animations()
+            && self.profile.get_animation_mode() != goxlr_types::AnimationMode::None
+    }
+
     async fn load_animation(&mut self, map_set: bool) -> Result<()> {
+        if self.live_lighting.is_some() {
+            // It'll be loaded from the profile when live lighting stops.
+            return Ok(());
+        }
+
         let enabled = self.profile.get_animation_mode() != goxlr_types::AnimationMode::None;
 
         // This one is kinda weird, we go from profile -> types -> usb..
@@ -4220,5 +4331,190 @@ fn tts_target(target: MuteFunction) -> String {
         MuteFunction::ToLineOut => " to Line Out".to_string(),
         MuteFunction::ToStream2 => " to Stream Mix 2".to_string(),
         MuteFunction::ToStreams => " to Stream Mix 1 and 2".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use goxlr_ipc::{ColourWay, UsbProductInformation};
+    use goxlr_types::{FirmwareVersions, MuteState};
+    use goxlr_usb::commands::Command;
+    use goxlr_usb::device::base::{
+        AttachGoXLR, ExecutableGoXLR, GoXLRCommands, GoXLRDevice, UsbData,
+    };
+    use std::sync::{Arc, Mutex};
+
+    type Sent = Arc<Mutex<Vec<(Command, Vec<u8>)>>>;
+
+    /// Records what would have been sent to a GoXLR.
+    struct FakeGoXLR(Sent);
+
+    impl AttachGoXLR for FakeGoXLR {
+        fn from_device(
+            _: GoXLRDevice,
+            _: Sender<String>,
+            _: Sender<String>,
+            _: bool,
+        ) -> Result<Box<dyn FullGoXLRDevice>> {
+            bail!("Not used")
+        }
+        fn set_unique_identifier(&mut self, _: String) {}
+        fn is_connected(&mut self) -> bool {
+            true
+        }
+        fn set_is_polling(&mut self, _: bool) {}
+    }
+    impl ExecutableGoXLR for FakeGoXLR {
+        fn perform_request(&mut self, command: Command, body: &[u8], _: bool) -> Result<Vec<u8>> {
+            self.0.lock().unwrap().push((command, body.to_vec()));
+            Ok(vec![0; 16])
+        }
+        fn get_descriptor(&self) -> Result<UsbData> {
+            bail!("Not used")
+        }
+    }
+    impl GoXLRCommands for FakeGoXLR {}
+    impl FullGoXLRDevice for FakeGoXLR {}
+
+    fn frame(colour: &str) -> Option<LiveFrame> {
+        let faders = FaderName::iter()
+            .map(|f| (f, vec![colour.to_string(); 15]))
+            .collect();
+        let buttons = Button::iter().map(|b| (b, colour.to_string())).collect();
+        Some(LiveFrame {
+            faders,
+            buttons,
+            ..Default::default()
+        })
+    }
+
+    fn take(sent: &Sent) -> Vec<(Command, Vec<u8>)> {
+        std::mem::take(&mut sent.lock().unwrap())
+    }
+
+    /// The last state sent for each light related command.
+    fn last(sent: &[(Command, Vec<u8>)], command: Command) -> Vec<u8> {
+        let found = sent.iter().rev().find(|(c, _)| *c == command);
+        found
+            .unwrap_or_else(|| panic!("{command:?} missing"))
+            .1
+            .clone()
+    }
+
+    #[tokio::test]
+    async fn live_lighting_never_touches_the_profile() {
+        // Every folder is inside the temp folder, so the real profiles are never used.
+        let dir = std::env::temp_dir().join(format!("goxlr-live-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let names = [
+            "profile_directory",
+            "mic_profile_directory",
+            "samples_directory",
+            "presets_directory",
+            "icons_directory",
+            "logs_directory",
+            "backup_directory",
+        ];
+        let json: serde_json::Map<_, _> = names
+            .iter()
+            .map(|n| (n.to_string(), serde_json::json!(dir)))
+            .collect();
+        std::fs::write(&path, serde_json::to_string(&json).unwrap()).unwrap();
+        let settings = SettingsHandle::load(path).await.unwrap();
+
+        let sent = Sent::default();
+        let (events, _events_rx) = tokio::sync::mpsc::channel(16);
+        let hardware = HardwareStatus {
+            versions: FirmwareVersions {
+                firmware: VersionNumber(1, 5, Some(1), Some(901)),
+                fpga_count: 0,
+                dice: VersionNumber(0, 0, Some(0), Some(0)),
+            },
+            serial_number: "FAKE".to_string(),
+            manufactured_date: String::new(),
+            // A Full starts the sampler, which opens real audio devices. It's switched below.
+            device_type: DeviceType::Mini,
+            colour_way: ColourWay::Black,
+            usb_device: UsbProductInformation {
+                manufacturer_name: String::new(),
+                product_name: String::new(),
+                version: (0, 0, 0),
+                bus_number: 0,
+                address: 0,
+                identifier: None,
+            },
+        };
+        let goxlr = Box::new(FakeGoXLR(sent.clone()));
+        let mut device = Device::new(goxlr, hardware, &settings, events)
+            .await
+            .unwrap();
+        assert!(device.set_live_lighting(frame("123456")).await.is_err());
+        device.hardware.device_type = DeviceType::Full;
+
+        device.load_colour_map().await.unwrap();
+        device.set_all_fader_display_from_profile().unwrap();
+        device.update_button_states().unwrap();
+        let commands = [
+            Command::SetColourMap(),
+            Command::SetButtonStates(),
+            Command::SetFaderDisplayMode(FaderName::A),
+        ];
+        let normal = take(&sent);
+        let lighting = serde_json::to_value(device.profile.get_lighting_ipc(false, true)).unwrap();
+
+        // The first frame sets up the faders and buttons, the rest are a single command.
+        device.set_live_lighting(frame("123456")).await.unwrap();
+        let first = take(&sent);
+        assert_eq!(last(&first, commands[2]), [PER_LIGHT_STYLE, 0]);
+        assert_eq!(last(&first, commands[0])[0x58..0x5b], [0x12, 0x34, 0x56]);
+        // The selected effect and sample banks are lit, and stay that way.
+        let mut states = [ButtonStates::Colour2 as u8; 24];
+        states[Buttons::EffectSelect1 as usize] = ButtonStates::Colour1 as u8;
+        states[Buttons::SamplerSelectA as usize] = ButtonStates::Colour1 as u8;
+        assert_eq!(last(&first, commands[1]), states);
+        device.set_live_lighting(frame("654321")).await.unwrap();
+        assert_eq!(take(&sent).len(), 1);
+
+        // Muting still lights the button, and doesn't disturb the effect.
+        let mute = GoXLRCommand::SetFaderMuteState(FaderName::A, MuteState::MutedToAll);
+        device.perform_command(mute).await.unwrap();
+        let state = last(&take(&sent), commands[1])[Buttons::Fader1Mute as usize];
+        assert!([ButtonStates::Colour1 as u8, ButtonStates::Flashing as u8].contains(&state));
+        device.set_live_lighting(frame("654321")).await.unwrap();
+        let map = take(&sent).pop().unwrap().1;
+        assert_ne!(map[12 * 4..12 * 4 + 4], [0x21, 0x43, 0x65, 0xff]);
+        assert_eq!(map[14 * 4..14 * 4 + 4], [0x21, 0x43, 0x65, 0xff]);
+        let unmute = GoXLRCommand::SetFaderMuteState(FaderName::A, MuteState::Unmuted);
+        device.perform_command(unmute).await.unwrap();
+        take(&sent);
+
+        // Stopping puts back exactly what the profile had.
+        device.set_live_lighting(None).await.unwrap();
+        let stopped = take(&sent);
+        for command in commands {
+            assert_eq!(last(&stopped, command), last(&normal, command));
+        }
+        let after = serde_json::to_value(device.profile.get_lighting_ipc(false, true)).unwrap();
+        assert_eq!(lighting, after);
+
+        // It's refused while asleep, and works again afterwards.
+        device.set_live_lighting(frame("123456")).await.unwrap();
+        take(&sent);
+        device.sleep().await;
+        assert_eq!(last(&take(&sent), commands[0]), last(&normal, commands[0]));
+        assert!(device.set_live_lighting(frame("123456")).await.is_err());
+        assert!(take(&sent).is_empty());
+        device.wake().await;
+        device.set_live_lighting(frame("123456")).await.unwrap();
+        take(&sent);
+
+        // If the other program disappears, the profile comes back by itself.
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        device.update_state().await.unwrap();
+        assert_eq!(last(&take(&sent), commands[0]), last(&normal, commands[0]));
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

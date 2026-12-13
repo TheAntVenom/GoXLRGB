@@ -13,8 +13,8 @@ use anyhow::{Result, anyhow};
 use enum_map::EnumMap;
 use goxlr_ipc::{
     Activation, ColourWay, DaemonCommand, DaemonConfig, DaemonStatus, DriverDetails, Files,
-    FirmwareSource, FirmwareStatus, GoXLRCommand, HardwareStatus, HttpSettings, Locale, PathTypes,
-    Paths, SampleFile, UpdateState, UsbProductInformation,
+    FirmwareSource, FirmwareStatus, GoXLRCommand, HardwareStatus, HttpSettings, LiveFrame, Locale,
+    PathTypes, Paths, SampleFile, UpdateState, UsbProductInformation,
 };
 use goxlr_types::{DeviceType, FirmwareDetails, VersionNumber};
 use goxlr_usb::device::base::GoXLRDevice;
@@ -43,6 +43,7 @@ pub enum DeviceCommand {
     SendDaemonStatus(oneshot::Sender<DaemonStatus>),
     RunDaemonCommand(DaemonCommand, oneshot::Sender<Result<()>>),
     RunDeviceCommand(String, GoXLRCommand, oneshot::Sender<Result<()>>),
+    SetLiveLighting(String, Option<LiveFrame>, oneshot::Sender<Result<()>>),
     GetDeviceMicLevel(String, oneshot::Sender<Result<f64>>),
     RunFirmwareUpdate(String, Option<PathBuf>, bool, oneshot::Sender<Result<()>>),
     ContinueFirmwareUpdate(String, oneshot::Sender<Result<()>>),
@@ -509,6 +510,19 @@ pub async fn spawn_usb_handler(
                         } else {
                             let _ = sender.send(Err(anyhow!("Device {} is not connected", serial)));
                         }
+                    },
+
+                    // This doesn't set change_found, as nothing in the DaemonStatus has changed, and
+                    // rebuilding that for every frame would be slow.
+                    DeviceCommand::SetLiveLighting(serial, frame, sender) => {
+                        let result = if devices_firmware.contains_key(&serial) {
+                            Err(anyhow!("Firmware update in progress"))
+                        } else if let Some(device) = devices.get_mut(&serial) {
+                            device.set_live_lighting(frame).await
+                        } else {
+                            Err(anyhow!("Device {} is not connected", serial))
+                        };
+                        let _ = sender.send(result);
                     },
 
                     DeviceCommand::GetDeviceMicLevel(serial, sender) => {

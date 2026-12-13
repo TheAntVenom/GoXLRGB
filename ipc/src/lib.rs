@@ -1,6 +1,7 @@
 use enum_map::Enum;
 use json_patch::Patch;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub mod client;
@@ -26,9 +27,27 @@ pub enum DaemonRequest {
     Daemon(DaemonCommand),
     GetMicLevel(String),
     Command(String, GoXLRCommand),
+
+    /// Draws a frame over the profile's lighting, or goes back to the profile with None.
+    SetLiveLighting(String, Option<LiveFrame>),
+
     RunFirmwareUpdate(String, Option<PathBuf>, bool),
     ContinueFirmwareUpdate(String),
     ClearFirmwareState(String),
+}
+
+/// One frame of live lighting, colours are RRGGBB. Lights left out keep the profile's colours.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LiveFrame {
+    /// 15 colours for each fader, from the bottom light up
+    pub faders: HashMap<FaderName, Vec<String>>,
+    pub buttons: HashMap<Button, String>,
+    /// 3 colours for each encoder, in the order used by SetEncoderColour
+    pub encoders: HashMap<EncoderColourTargets, Vec<String>>,
+    pub simple: HashMap<SimpleColourTargets, String>,
+    /// Also draw over buttons which are lit or flashing. This hides what's muted or turned on.
+    pub cover_lit_buttons: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
