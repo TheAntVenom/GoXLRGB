@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GoXLRGB</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/device.js" defer></script>
+<script src="/creator.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="main" class="page">
+  <section class="scroll">
+    <h2>Effects</h2>
+    <div id="effects"></div>
+    <button id="newEffect" class="ghost wide">+ New effect</button>
+    <button id="playSnake" class="ghost wide">Play Snake yourself</button>
+  </section>
+  <section class="middle">
+    <h2 id="stageTitle">Live on your GoXLR</h2>
+    <div id="stage" class="stage"><canvas id="device" role="img" aria-label="Live drawing of the GoXLR"></canvas></div>
+    <div class="row"><button id="play" class="main">Play</button><span id="hint" class="quiet"></span></div>
+  </section>
+  <section class="scroll panel">
+    <div id="colorPart">
+      <h2>Color</h2>
+      <div id="swatches" class="swatches"></div>
+      <div class="row tight"><input id="hex" class="code" maxlength="7" aria-label="Color code" spellcheck="false"><button id="pick">Pick…</button></div>
+      <button id="ownColors" class="small wide">Use its original colors</button>
+    </div>
+    <p id="noColor" class="quiet">This effect uses its own colors.</p>
+    <button id="editEffect" class="wide">Edit this effect</button>
+    <label class="slider">Speed<output id="speedText"></output><input id="speed" type="range" min="0" max="1" step="0.005" aria-label="Speed"></label>
+    <label class="slider">Brightness<output id="brightnessText"></output><input id="brightness" type="range" min="5" max="100" aria-label="Brightness"></label>
+    <label class="slider" title="Fewer is lighter on your PC and GoXLR, but less smooth">Updates a second<output id="updatesText"></output><input id="updates" type="range" min="5" max="30" aria-label="Updates a second"></label>
+    <h2>Muted and selected buttons</h2>
+    <label class="choice" title="Give them a color, or darken them"><input type="radio" name="mutes" value="join">Stand out</label>
+    <div id="litPart" title="Each effect remembers its own">
+      <div class="pair"><button id="litAuto" class="small" title="Your profile's color, or white if that would be hard to see">Automatic</button><button id="litOwn" class="small" title="Choose a color. Black darkens them, and white brightens them">Custom</button></div>
+      <div id="litColorPart" class="row tight"><span id="litShown"></span><input id="litHex" class="code" maxlength="7" aria-label="Button color code" spellcheck="false"><button id="litPick" aria-label="Pick button color">Pick…</button></div>
+      <label class="slider" title="Lower mixes in more of the effect">Strength<output id="litStrengthText"></output><input id="litStrength" type="range" min="5" max="100" aria-label="Button color strength"></label>
+    </div>
+    <label class="choice" title="They keep your profile's colors"><input type="radio" name="mutes" value="normal">Same as my profile</label>
+    <label class="choice" title="You can't see what's muted or selected"><input type="radio" name="mutes" value="cover">Blend in</label>
+  </section>
+</div>
+
+<div id="creator" class="page" hidden>
+  <section class="column">
+    <button id="back" class="bare">←&ensp;All effects</button>
+    <input id="effectName" maxlength="40" placeholder="Name your effect" aria-label="Effect name" spellcheck="false">
+    <h2>Layers</h2>
+    <div class="scroll grow">
+      <div id="layers"></div>
+      <button id="addLayer" class="ghost wide">+ Add layer</button>
+    </div>
+    <button id="surprise" class="ghost wide" title="Makes a random effect. Undo brings yours back">Surprise me</button>
+  </section>
+  <section class="middle">
+    <h2 id="lightsTitle"></h2>
+    <div id="groups" class="chips"></div>
+    <div id="creatorStage" class="stage"></div>
+    <div class="row">
+      <button id="save" class="main" title="Ctrl+S">Save</button>
+      <button id="saveNew" title="Keeps the effect you opened as it was, and saves this as another one">Save as new</button>
+      <button id="pause" title="Hold the picture still while you work on it">Pause</button>
+      <span id="creatorHint" class="quiet"></span>
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <button id="redo" title="Ctrl+Y">Redo</button>
+    </div>
+  </section>
+  <section class="scroll panel">
+    <div id="layerPart">
+      <h2>Look</h2>
+      <div id="looks" class="chips"></div>
+      <h2>Colors</h2>
+      <div id="ramp"></div>
+      <p id="colorsHint" class="quiet"></p>
+      <div class="row tight"><input id="colorHex" class="code" maxlength="7" aria-label="Layer color code" spellcheck="false"><button id="pickColor" aria-label="Pick layer color">Pick…</button><button id="addColor" title="Add a color after this one" aria-label="Add color">+</button><button id="removeColor" title="Remove this color" aria-label="Remove color">−</button></div>
+      <div id="colorSwatches" class="swatches"></div>
+      <div id="directionPart"><p class="label">Direction</p><div id="directions" class="chips"></div></div>
+      <label id="speedPart" class="slider">Speed<output id="layerSpeedText"></output><input id="layerSpeed" type="range" min="0" max="1" step="0.005" aria-label="Layer speed"></label>
+      <label id="sizePart" class="slider"><span id="layerSizeName">Size</span><output id="layerSizeText"></output><input id="layerSize" type="range" min="0" max="100" aria-label="Layer size"></label>
+      <label class="slider">Strength<output id="layerStrengthText"></output><input id="layerStrength" type="range" min="0" max="100" aria-label="Layer strength"></label>
+      <h2>Over the layers below</h2>
+      <div id="mixes" class="chips"></div>
+      <div class="pair"><button id="duplicateLayer" class="small">Copy layer</button><button id="removeLayer" class="small">Remove layer</button></div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <span id="dot"></span><span id="state" role="status">Starting…</span><button id="fixIt" class="small" hidden></button><span id="rate" class="quiet"></span>
+  <label id="startupPart" class="choice" title="Starts your effects and the custom GoXLR Utility when you log in"><input id="startup" type="checkbox">Start when you log in</label>
+  <span id="creatorFoot" hidden><button id="copyText" class="small" title="Copies the whole effect, for sharing">Copy as text</button><button id="deleteEffect" class="small">Delete effect</button></span>
+</footer>
+<input id="picker" type="color" tabindex="-1" aria-hidden="true">
+<dialog id="dialog"><h1></h1><p></p><textarea aria-label="Copied effect" hidden></textarea><div></div></dialog>
+<div id="locked" hidden><img src="/icon.png" width="72" alt=""><h1>Open GoXLRGB from your applications menu</h1><p>This page needs to be opened by GoXLRGB once, so that other websites can't control your lights. You can also type <code>goxlrgb app</code> in a terminal.</p></div>
+</body>
+</html>

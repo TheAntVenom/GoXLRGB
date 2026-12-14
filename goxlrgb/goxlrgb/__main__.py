@@ -1,26 +1,37 @@
-"""Commands for GoXLRGB. Run them with rgb.cmd, for example: rgb play fire --color blue"""
+"""Commands for GoXLRGB, for example: rgb play fire --color blue
+
+Run them with rgb.cmd on Windows, and goxlrgb on Linux."""
 import argparse
 import subprocess
 import sys
 import time
 
-from . import DATA, ROOT, service, startup
+from . import CODE, DATA, ROOT, WINDOWS, service
 from .effects import COLORABLE, COLORS
 from .settings import MUTES, PLAYABLE
 
+if WINDOWS:
+    from . import startup
+else:
+    from . import startup_linux as startup
+
+WHEN = "with Windows" if WINDOWS else "when you log in"
 ORIGINAL_IN_THE_WAY = 3  # exit code; the window looks for it
 
 
 def start_service():
     """Start the service on its own, so it outlives this window."""
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     command = [startup.background_python(), "-m", "goxlrgb", "service"]
     quiet = {name: subprocess.DEVNULL for name in ("stdin", "stdout", "stderr")}
-    try:
-        subprocess.Popen(command, cwd=ROOT, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
-                         **quiet)
-    except OSError:  # some terminals don't allow breaking away
-        subprocess.Popen(command, cwd=ROOT, creationflags=flags, **quiet)
+    if WINDOWS:
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        try:
+            subprocess.Popen(command, cwd=ROOT, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                             **quiet)
+        except OSError:  # some terminals don't allow breaking away
+            subprocess.Popen(command, cwd=ROOT, creationflags=flags, **quiet)
+    else:
+        subprocess.Popen(command, cwd=ROOT, start_new_session=True, **quiet)
     for _ in range(100):
         time.sleep(0.1)
         if connection := service.connect():
@@ -37,7 +48,7 @@ def describe(reply):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="rgb", description="Live light effects for the GoXLR")
+    parser = argparse.ArgumentParser(prog="rgb" if WINDOWS else "goxlrgb", description="Live light effects for the GoXLR")
     commands = parser.add_subparsers(dest="command", required=True)
     play = commands.add_parser("play", help="play an effect, or the last one")
     play.add_argument("effect", nargs="?", help=f"{', '.join(PLAYABLE)}, or the name of one you made")
@@ -58,25 +69,53 @@ def build_parser():
     commands.add_parser("quit", help="close the background service")
     commands.add_parser("restart", help="restart the background service, for example after an update")
     commands.add_parser("service", help="run the service here (normally started for you)")
-    switch = commands.add_parser("startup", help="start with Windows")
+    switch = commands.add_parser("startup", help="start with Windows" if WINDOWS else "start when you log in")
+    if not WINDOWS:
+        commands.add_parser("app", help="open the app in your browser")
     switch.add_argument("switch", choices=("on", "off", "status"))
     switch.add_argument("--replace", action="store_true", help="remove the original utility from startup")
     return parser
 
 
+def open_app():
+    """Open the page in the browser. An update may have left an older service running."""
+    connection = service.connect()
+    if connection and service.ask(connection, "look").get("code") != CODE:
+        stop_service(connection)
+        connection = None
+    with connection or start_service() as connection:
+        reply = service.ask(connection, "page")
+    if "error" in reply:
+        raise ValueError(reply["error"])
+    startup.open_address(reply["address"])
+    return 0
+
+
+def stop_service(connection):
+    with connection:
+        service.ask(connection, "quit")
+    for _ in range(100):
+        time.sleep(0.1)
+        if not (old := service.connect()):
+            break
+        old.close()
+
+
 def run(parser, args):
     if args.command == "service":
         return service.main()
+    if args.command == "app":
+        return open_app()
     if args.command == "startup":
         if args.switch == "on":
             if not startup.turn_on(replace=args.replace):
-                print("The original GoXLR Utility starts with Windows, and only one can run at a time.\n"
-                      "To remove it from startup and use the custom one: rgb startup on --replace")
+                print(f"The original GoXLR Utility starts {WHEN}, and only one can run at a time.\n"
+                      f"To remove it from startup and use the custom one: {parser.prog} startup on --replace")
                 return ORIGINAL_IN_THE_WAY
         elif args.switch == "off":
             startup.turn_off()
-        print("GoXLRGB and the custom utility start with Windows." if startup.is_on()
-              else "GoXLRGB doesn't start with Windows.")
+        print(f"GoXLRGB and the custom utility start {WHEN}." if startup.is_on()
+              else f"GoXLRGB doesn't start {WHEN}.")
         if args.switch == "status" and startup.is_on() and startup.originals():
             print("But the original GoXLR Utility does too, and only one can run at a time.")
             return ORIGINAL_IN_THE_WAY
@@ -89,13 +128,7 @@ def run(parser, args):
     connection = service.connect()
     if args.command == "restart":
         if connection:
-            with connection:
-                service.ask(connection, "quit")
-            for _ in range(100):
-                time.sleep(0.1)
-                if not (old := service.connect()):
-                    break
-                old.close()
+            stop_service(connection)
         start_service().close()
         print("Restarted. If an effect was playing, it carries on.")
         return 0

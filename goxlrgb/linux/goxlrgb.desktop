@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GoXLRGB
+Comment=Light effects for the GoXLR
+Exec=/usr/bin/goxlrgb app
+Icon=goxlrgb
+Terminal=false
+Categories=AudioVideo;Audio;

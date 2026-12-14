@@ -35,7 +35,12 @@ pub const SHUTDOWN_PAUSE: Duration = Duration::from_secs(3600);
 
 type Rgb = [u8; 3];
 
-const WINDOW: &str = "GoXLRGB.exe";
+/// On Linux this opens a page in the browser.
+const WINDOW: &str = if cfg!(windows) {
+    "GoXLRGB.exe"
+} else {
+    "goxlrgb-app"
+};
 
 /// It's either in our folder or the one above.
 fn find_window(our_folder: &Path) -> Option<PathBuf> {
@@ -50,7 +55,9 @@ pub fn open_window() -> Result<()> {
     let window = find_window(our_folder).context("GoXLRGB wasn't found next to the utility")?;
 
     let folder = window.parent().unwrap_or(our_folder);
-    Command::new(&window).current_dir(folder).spawn()?;
+    let mut child = Command::new(&window).current_dir(folder).spawn()?;
+    // Linux keeps finished programs around until someone asks how they went.
+    std::thread::spawn(move || child.wait());
     Ok(())
 }
 

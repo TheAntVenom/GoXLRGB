@@ -1,0 +1,4 @@
+#!/bin/sh
+# The goxlrgb command, for example: goxlrgb play fire --color blue
+# Python looks in the current folder first, so this has to be ours.
+cd /opt/goxlrgb && exec python3 -m goxlrgb "$@"

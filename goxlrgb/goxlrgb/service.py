@@ -1,6 +1,6 @@
 """The background service. It's the only thing that draws on the GoXLR, so effects can't clash.
 
-It listens on a Windows named pipe, which nothing can use without the key in data/key.
+It listens on a Windows named pipe, or a socket file on Linux, which nothing can use without the key in data/key.
 """
 import functools
 import json
@@ -14,14 +14,16 @@ import time
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
 
-from . import CODE, DATA, VERSION
+from . import CODE, DATA, VERSION, WINDOWS
 from .effects import COLORABLE, COLORS, TITLES, hexed, lit, make, parse_color, sample
 from .game import Game
 from .layers import GROUPS, LOOKS, MIXES, MOST_COLORS, MOST_LAYERS, STARTERS, Layers, clean, from_text, surprise, to_text
 from .settings import PLAYABLE, Settings
 from .utility import PORT, LitWatcher, Utility, UtilityError
 
-PIPE = os.environ.get("GOXLRGB_PIPE") or r"\\.\pipe\GoXLRGB"  # tests use another one
+KIND = "AF_PIPE" if WINDOWS else "AF_UNIX"
+PIPE = os.environ.get("GOXLRGB_PIPE") or (  # tests use another one
+    r"\\.\pipe\GoXLRGB" if WINDOWS else os.path.join(os.environ.get("XDG_RUNTIME_DIR") or str(DATA), "goxlrgb.sock"))
 log = logging.getLogger("goxlrgb")
 TESTED_FIRMWARE = ("1.5.1.901",)
 
@@ -30,7 +32,8 @@ def key():
     path = DATA / "key"
     if not path.exists():
         DATA.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(secrets.token_hex(32).encode())
+        with open(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:  # only for this user
+            file.write(secrets.token_hex(32).encode())
     return path.read_bytes()
 
 
@@ -137,6 +140,7 @@ class Service:
         self.game = self.player = None  # the player is the connection that started the game
         self.preview = self.editor = None  # what the creator is showing, and its connection
         self.shown = None  # the last frame the GoXLR got
+        self.page = None  # on Linux, the web page
 
     def say(self, state):
         if state != self.state:
@@ -303,6 +307,10 @@ class Service:
             return self.create(command, request, connection)
         if command == "look":
             return self.look()
+        if command == "page":
+            if not self.page:
+                raise ValueError("The page isn't available.")
+            return {"address": self.page.invite()}
         if command == "game":
             self.game, self.player = (Game(), connection) if request["on"] else (None, None)
             self.changed.set()
@@ -363,12 +371,16 @@ class Service:
             except (OSError, EOFError, ValueError, AttributeError):
                 pass
             finally:
-                if self.player is connection:  # the game window closed
-                    self.game = self.player = None
-                    self.changed.set()
-                if self.editor is connection:
-                    self.preview = self.editor = None
-                    self.changed.set()
+                self.left(connection)
+
+    def left(self, connection):
+        """A window closed, so stop what only it was using."""
+        if self.player is connection:
+            self.game = self.player = None
+            self.changed.set()
+        if self.editor is connection:
+            self.preview = self.editor = None
+            self.changed.set()
 
     def hold(self, connection):
         """Leave the lights alone until the other program hangs up, however it ends."""
@@ -385,11 +397,51 @@ class Service:
             self.changed.set()
 
 
-def main():
+def listen(pipe=PIPE):
+    """Where other programs connect, or None if a service is already running."""
     secret = key()
+    if not WINDOWS:
+        # A service that was killed leaves its socket file behind. The lock goes away by itself.
+        import fcntl
+        global lock
+        os.makedirs(os.path.dirname(pipe), exist_ok=True)
+        lock = open(pipe + ".lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return None
+        if os.path.exists(pipe):
+            os.unlink(pipe)
     try:
-        listener = Listener(PIPE, "AF_PIPE", authkey=secret)
+        return Listener(pipe, KIND, authkey=secret)
     except PermissionError:
+        if WINDOWS:
+            return None
+        raise
+
+
+def quit_when_told(service):
+    """Give the lights back when signing out. Python only runs a signal's handler once its main thread does something,
+    and that one may be waiting, so another thread watches for it."""
+    import signal
+    import socket
+    ours, theirs = socket.socketpair()
+    theirs.setblocking(False)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.set_wakeup_fd(theirs.fileno(), warn_on_full_buffer=False)
+
+    def watch():
+        while signal.SIGTERM not in ours.recv(16):
+            pass
+        service.answer({"command": "quit"})
+
+    service.signals = ours, theirs  # these have to stay open
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def main():
+    listener = listen()
+    if not listener:
         print("The GoXLRGB service is already running.")
         return 1
     handler = logging.handlers.RotatingFileHandler(DATA / "service.log", maxBytes=256 * 1024,
@@ -399,6 +451,10 @@ def main():
     log.setLevel(logging.INFO)
     log.info("started")
     service = Service()
+    if not WINDOWS:
+        quit_when_told(service)
+        from .page import open_page
+        service.page = open_page(service)
     threading.Thread(target=service.serve, args=(listener,), daemon=True).start()
     try:
         service.run()
@@ -414,8 +470,8 @@ def main():
 def connect(pipe=PIPE):
     """A connection to the running service, or None."""
     try:
-        return Client(pipe, "AF_PIPE", authkey=key())
-    except FileNotFoundError:
+        return Client(pipe, KIND, authkey=key())
+    except (FileNotFoundError, ConnectionRefusedError):
         return None
 
 

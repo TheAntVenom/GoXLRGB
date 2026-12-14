@@ -5,9 +5,11 @@ For what GoXLRGB is and how to install it, see the [main page](../.github/README
 | Folder | What's inside |
 |---|---|
 | `goxlrgb/` | The background service that makes the effects, and the `rgb` command. Python, with no extra packages |
-| `window/` | The app and the effects creator. C# and WPF |
+| `goxlrgb/web/` | The app and the effects creator for Linux: a web page that the service shows |
+| `window/` | The app and the effects creator for Windows. C# and WPF |
 | `streamdeck/` | The Stream Deck plugin. C# |
-| `setup/` | The installer and uninstaller. C# |
+| `setup/` | The installer and uninstaller for Windows. C# |
+| `linux/` | The Linux package |
 | `tests/` | Tests for all of it, against a fake utility. They never contact a real GoXLR |
 | `docs/` | The README's pictures |
 
@@ -32,9 +34,22 @@ Then pack `GoXLRGB-Setup.exe`. This also needs Visual Studio's C++ build tools.
 python setup\pack.py
 ```
 
+## Building for Linux
+
+Needs Ubuntu 24.04, or something similar and at least as new. In the folder above this one:
+
+```
+sudo apt install build-essential pkg-config libdbus-1-dev libspeechd-dev libpulse0 libclang-dev rustup
+rustup default stable
+cargo build --release
+python3 goxlrgb/linux/pack.py
+```
+
+That makes `goxlrgb_<version>_amd64.deb` in this folder. Its app is a page at `http://127.0.0.1:14565`, which only this PC can open. Requests to it need a key, so other websites and other users can't control the lights.
+
 ## Testing
 
-Build the app first. Some tests open it, invisibly.
+On Windows, build the app first. Some tests open it, invisibly. Tests that only work on Windows need leaving out on Linux: `python3 -m unittest discover tests -p "test_[gl]*.py"`.
 
 ```
 python -m unittest discover tests

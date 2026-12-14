@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opens the app in the browser. The custom utility's GoXLRGB button runs this.
+exec /usr/bin/goxlrgb app

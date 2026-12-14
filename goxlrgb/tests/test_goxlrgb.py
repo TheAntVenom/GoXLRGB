@@ -13,12 +13,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing.connection import Listener
 from pathlib import Path
 
-from goxlrgb import ROOT, service, startup
+from goxlrgb import ROOT, WINDOWS, service, startup
 from goxlrgb.effects import BUTTONS, make
 from goxlrgb.settings import PLAYABLE, Settings
 from goxlrgb.utility import find_lit
 
 TEMP = ROOT / "build"
+TEMP.mkdir(exist_ok=True)
 MIXER = {
     "hardware": {"device_type": "Full", "versions": {"firmware": [1, 5, 1, 901]}},
     "fader_status": {f: {"mute_state": "Unmuted", "channel": c}
@@ -27,6 +28,11 @@ MIXER = {
     "cough_button": {"state": "Unmuted"},
     "lighting": {"buttons": {b: {"colours": {"colour_one": "0000FF"}} for b in BUTTONS}},
 }
+
+
+def pipe_name(name):
+    name = f"GoXLRGB-{name}-{os.getpid()}"
+    return rf"\\.\pipe\{name}" if WINDOWS else f"/tmp/{name}.sock"
 
 
 class FakeUtility(ThreadingHTTPServer):
@@ -63,6 +69,7 @@ class FakeUtility(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
     timeout = 1  # drops idle connections, like the real one
 
     def log_message(self, *args):
@@ -255,10 +262,10 @@ class ServiceTests(Folder):
         self.assertLessEqual(max(int(c[i:i + 2], 16) for c in colors for i in (0, 2, 4)), 36)  # 26, and up to 10 more to keep its mix
 
     def test_pipe_commands_and_hold(self):
-        name = rf"\\.\pipe\GoXLRGB-test-{os.getpid()}"
-        listener = Listener(name, "AF_PIPE", authkey=b"test")
+        name = pipe_name("test")
+        listener = Listener(name, service.KIND, authkey=b"test")
         threading.Thread(target=self.service.serve, args=(listener,), daemon=True).start()
-        client = lambda: service.Client(name, "AF_PIPE", authkey=b"test")
+        client = lambda: service.Client(name, service.KIND, authkey=b"test")
         with client() as pipe:
             self.assertIn("error", service.ask(pipe, "set", change={"effect": "nope"}))
             self.assertIn("error", service.ask(pipe, "set", change={"speed": 99}))
@@ -274,7 +281,7 @@ class ServiceTests(Folder):
                 self.assertIn("paused", service.ask(pipe, "status")["state"])
             self.state("playing")  # carries on as soon as the other program is gone
         with self.assertRaises(service.AuthenticationError):
-            service.Client(name, "AF_PIPE", authkey=b"wrong")
+            service.Client(name, service.KIND, authkey=b"wrong")
 
 
     def test_what_the_window_needs(self):
@@ -291,10 +298,10 @@ class ServiceTests(Folder):
         wait_for(lambda: status()["volumes"]["Chat"] == 42)
 
     def test_game(self):
-        name = rf"\\.\pipe\GoXLRGB-test-game-{os.getpid()}"
-        listener = Listener(name, "AF_PIPE", authkey=b"test")
+        name = pipe_name("test-game")
+        listener = Listener(name, service.KIND, authkey=b"test")
         threading.Thread(target=self.service.serve, args=(listener,), daemon=True).start()
-        with service.Client(name, "AF_PIPE", authkey=b"test") as pipe:
+        with service.Client(name, service.KIND, authkey=b"test") as pipe:
             self.assertEqual(service.ask(pipe, "game", on=True)["game"]["score"], 0)
             self.state("playing")
             for key in ("right", "nonsense"):
@@ -400,6 +407,7 @@ class DrawingTests(unittest.TestCase):
 ORIGINAL = r"C:\Program Files\GoXLR Utility\goxlr-daemon.exe"
 
 
+@unittest.skipUnless(WINDOWS, "test_linux.py has the same for Linux")
 class StartupTests(Folder):
     def target(self, link):
         return subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -440,10 +448,14 @@ class WholeProgramTests(Folder):
         fake = FakeUtility()
         self.addCleanup(fake.stop)
         env = {**os.environ, "GOXLRGB_DATA": str(self.folder), "GOXLRGB_PORT": str(fake.server_port),
-               "GOXLRGB_PIPE": rf"\\.\pipe\GoXLRGB-test-whole-{os.getpid()}"}
+               "GOXLRGB_PIPE": pipe_name("test-whole")}
+
+        command = [str(ROOT / "rgb.cmd")] if WINDOWS else [sys.executable, "-m", "goxlrgb"]
+        if not WINDOWS:
+            env |= {"PYTHONPATH": str(ROOT), "GOXLRGB_PAGE_PORT": "0"}
 
         def rgb(*arguments):
-            done = subprocess.run([str(ROOT / "rgb.cmd"), *arguments], env=env, cwd=self.folder,
+            done = subprocess.run([*command, *arguments], env=env, cwd=self.folder,
                                   capture_output=True, text=True, timeout=30)
             return done.returncode, done.stdout + done.stderr
 
