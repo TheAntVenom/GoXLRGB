@@ -29,5 +29,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: 'Optional: the last lines of %LOCALAPPDATA%\GoXLRGB\service.log'
+      description: 'Optional: the last lines of %LOCALAPPDATA%\GoXLRGB\service.log, or ~/.config/goxlrgb/service.log on Linux'
       render: text

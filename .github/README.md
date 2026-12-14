@@ -63,7 +63,7 @@ Play an effect, turn effects on or off, skip to the next one, change the color o
 
 **You'll need:**
 - A **full-size GoXLR**. Effects don't work on the GoXLR Mini yet.
-- **Windows 10 or 11**, 64-bit.
+- **Windows 10 or 11**, 64-bit. There's also an [experimental Linux version](#linux-experimental).
 - The **GoXLR's driver**. You already have it if you use the GoXLR Utility or the official GoXLR App. Otherwise, the GoXLR Utility's [README](../README.md#downloads) links to it.
 
 **Then:**
@@ -79,6 +79,24 @@ On Windows 10, the utility's window may also need Microsoft's free [WebView2 Run
 **To update,** run the newer installer. Your effects and settings stay.
 
 **To remove it,** uninstall GoXLRGB in Windows Settings. It can put the original GoXLR Utility back for you, if you have it installed.
+
+## Linux (experimental)
+
+The effects, the creator and the custom utility also run on Linux. The app is a page in your browser that looks and works like the Windows one. There's no Stream Deck plugin.
+
+> [!WARNING]
+> So far this has only run in an Ubuntu 24.04 virtual machine. It lit a real full-size GoXLR correctly there, with more small hitches than on Windows. The virtual machine hitches by itself too, so nobody knows yet how smooth it is on a real Linux PC. The tray icon and starting when you log in haven't been tried on a normal desktop either.
+
+It needs 64-bit **Ubuntu 24.04, Linux Mint 22, Debian 13 or newer**. Only Ubuntu has been tried.
+
+1. Download the `.deb` from the pre-release on the [Releases](https://github.com/TheAntVenom/GoXLRGB/releases) page.
+2. Install it from the folder you downloaded it to: `sudo apt install ./goxlrgb_0.9.1_amd64.deb`
+3. Quit the original GoXLR Utility if it's running. It stays installed, but only one can run at a time.
+4. Open **GoXLRGB** from your applications menu, and press **Start it**.
+
+The same commands work as on Windows, for example `goxlrgb play fire --color blue`. `sudo apt remove goxlrgb` removes it and keeps your effects.
+
+If you try it, please [say how it went](https://github.com/TheAntVenom/GoXLRGB/issues/new?template=linux.yml), and whether the effects look smooth.
 
 ## Firmware
 
@@ -107,7 +125,7 @@ Lighting and audio controls share the same connection to the GoXLR. In a 10-minu
 <details>
 <summary><b>Does it work on Linux or macOS?</b></summary>
 
-No. The GoXLRGB app and installer are for Windows only.
+There's an [experimental Linux version](#linux-experimental). There isn't one for macOS.
 </details>
 
 <details>

@@ -1,0 +1,37 @@
+name: Linux report
+description: Say how the experimental Linux version works for you. Reports that it works help too.
+title: "Linux report: "
+labels: ["linux"]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: GoXLRGB 0.9.1, Ubuntu 24.04 with GNOME, firmware 1.5.1.901
+    validations:
+      required: true
+  - type: dropdown
+    id: smooth
+    attributes:
+      label: How do moving effects look?
+      options:
+        - Smooth
+        - Mostly smooth, with a few hitches
+        - Clearly stuttering
+        - Nothing lights up
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What else works?
+      options:
+        - label: GoXLRGB opens from the applications menu
+        - label: The utility's tray icon
+        - label: Start when you log in
+        - label: Sound and mic are normal while effects play
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: 'If something went wrong, the last lines of ~/.config/goxlrgb/service.log help.'

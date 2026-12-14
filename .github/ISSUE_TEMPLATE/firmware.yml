@@ -7,7 +7,7 @@ body:
     id: details
     attributes:
       label: Versions
-      description: GoXLRGB fills this in when you come from its window.
+      description: GoXLRGB fills this in when you come from the app.
       placeholder: GoXLRGB 0.9.0, firmware 1.4.2.107, Windows build 26100
     validations:
       required: true
