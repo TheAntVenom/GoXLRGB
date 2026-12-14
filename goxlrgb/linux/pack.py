@@ -70,6 +70,7 @@ Section: sound
 Priority: optional
 Architecture: amd64
 Depends: python3 (>= 3.10), xdg-utils, {depends}
+Recommends: pipewire-pulse | pulseaudio
 Installed-Size: {size}
 Maintainer: TheAntVenom <noreply@github.com>
 Homepage: https://github.com/TheAntVenom/GoXLRGB
