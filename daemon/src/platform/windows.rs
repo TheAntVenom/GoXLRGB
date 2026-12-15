@@ -45,7 +45,21 @@ pub fn perform_platform_preflight() -> Result<()> {
         bail!("The GoXLR Utility is already running, please stop it and try again.");
     }
 
+    hear_about_shutdown_early();
     Ok(())
+}
+
+/// Windows tells programs about a shutdown a group at a time, and may not wait long for the last ones. Live lighting
+/// has to be undone before the PC turns off, or the GoXLR (which has its own power) keeps showing it. So this joins
+/// the group Windows tells first, of those it sets aside for programs. It changes nothing else about shutting down.
+fn hear_about_shutdown_early() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetProcessShutdownParameters(level: u32, flags: u32) -> i32;
+    }
+    if unsafe { SetProcessShutdownParameters(0x3FE, 0) } == 0 {
+        debug!("Unable to ask to hear about shutdown early");
+    }
 }
 
 pub fn display_error(message: String) {
