@@ -226,7 +226,8 @@ class Service:
             except UtilityError as error:
                 self.disconnect()
                 self.say(f"waiting: {error}")
-                self.changed.wait(self.retry)
+                # The GoXLR is usually ready within a second or two of starting up.
+                self.changed.wait(0.25 if "starting up" in str(error) else self.retry)
                 self.changed.clear()
         self.disconnect()
         self.say("closed")

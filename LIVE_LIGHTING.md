@@ -36,6 +36,8 @@ Send this to the normal API (`POST /api/command` or the websocket):
 - Send `null` instead of a frame to stop. It also stops if no frame arrives for 2 seconds.
 - The profile is never changed.
 - `cover_lit_buttons` also draws over muted and selected buttons, which hides what's muted.
+- It's refused while a GoXLR is starting up: until it has answered quickly for a second, or for 20 seconds
+  at most. The error says "starting up", so try again soon.
 - It's refused for 10 seconds after Windows says it's going to sleep, and during shutdown and firmware
   updates.
 - On Windows, the utility asks to hear about a shutdown before most programs, so it can put the profile's lighting

@@ -33,6 +33,15 @@ pub const SLEEP_PAUSE: Duration = Duration::from_secs(10);
 /// There's nothing to come back for after this one.
 pub const SHUTDOWN_PAUSE: Duration = Duration::from_secs(3600);
 
+/// Right after it's connected (when the PC starts, say), a GoXLR can still be busy, and sending it
+/// frames then has made it stop answering altogether. So frames wait until it has answered quickly
+/// for this long in a row...
+pub const SETTLED: Duration = Duration::from_secs(1);
+/// ...where a quick answer takes less than this. They usually take a few milliseconds.
+pub const QUICK_ANSWER: Duration = Duration::from_millis(100);
+/// It's never kept waiting longer than this, in case answers are just slow on some PCs.
+pub const LONGEST_WAIT: Duration = Duration::from_secs(20);
+
 type Rgb = [u8; 3];
 
 /// On Linux this opens a page in the browser.

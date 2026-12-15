@@ -38,7 +38,9 @@ use crate::files::find_file_in_path;
 use crate::firmware::firmware_update::{
     FirmwareMessages, HardwareProgressResponse, ProgressResponse, ValidateUploadChunkResponse,
 };
-use crate::live_lighting::{LiveLighting, PER_LIGHT_STYLE, SHUTDOWN_PAUSE, SLEEP_PAUSE};
+use crate::live_lighting::{
+    LONGEST_WAIT, LiveLighting, PER_LIGHT_STYLE, QUICK_ANSWER, SETTLED, SHUTDOWN_PAUSE, SLEEP_PAUSE,
+};
 use crate::mic_profile::{DEFAULT_MIC_PROFILE_NAME, MicProfileAdapter};
 use crate::profile::{
     DEFAULT_PROFILE_NAME, ProfileAdapter, usb_to_standard_button, version_newer_or_equal_to,
@@ -65,6 +67,10 @@ pub struct Device<'a> {
 
     live_lighting: Option<LiveLighting>,
     live_lighting_paused_until: Option<Instant>,
+    /// When the GoXLR was connected, and since when it has answered quickly, until it's settled.
+    connected_at: Instant,
+    answering_quickly_since: Option<Instant>,
+    settled: bool,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -235,6 +241,9 @@ impl<'a> Device<'a> {
 
             live_lighting: None,
             live_lighting_paused_until: None,
+            connected_at: Instant::now(),
+            answering_quickly_since: None,
+            settled: false,
         };
 
         device.apply_profile(None).await?;
@@ -466,6 +475,7 @@ impl<'a> Device<'a> {
             info!("No live lighting received, returning to the profile");
             self.stop_live_lighting().await?;
         }
+        self.check_settled();
 
         // Update any audio related states..
         if let Some(audio_handler) = &mut self.audio_handler {
@@ -3671,6 +3681,27 @@ impl<'a> Device<'a> {
         Ok(())
     }
 
+    /// Asks the GoXLR something harmless and times the answer, until it has settled after being
+    /// connected. This runs with every update, so for about a second in all, or 20 at most.
+    fn check_settled(&mut self) {
+        if self.settled {
+            return;
+        }
+        let asked = Instant::now();
+        let quick = self.goxlr.get_button_states().is_ok() && asked.elapsed() < QUICK_ANSWER;
+        let since = match (quick, self.answering_quickly_since) {
+            (false, _) => None,
+            (true, None) => Some(asked),
+            (true, since) => since,
+        };
+        self.answering_quickly_since = since;
+        let waited = self.connected_at.elapsed();
+        if since.is_some_and(|since| asked - since >= SETTLED) || waited >= LONGEST_WAIT {
+            debug!("Ready for live lighting after {:?}", waited);
+            self.settled = true;
+        }
+    }
+
     pub async fn set_live_lighting(&mut self, frame: Option<LiveFrame>) -> Result<()> {
         let Some(frame) = frame else {
             if self.live_lighting.is_some() {
@@ -3678,6 +3709,10 @@ impl<'a> Device<'a> {
             }
             return Ok(());
         };
+
+        if !self.settled {
+            bail!("Live lighting waits while the GoXLR is starting up");
+        }
 
         if self
             .live_lighting_paused_until
@@ -4455,6 +4490,21 @@ mod tests {
             .unwrap();
         assert!(device.set_live_lighting(frame("123456")).await.is_err());
         device.hardware.device_type = DeviceType::Full;
+
+        // Frames wait until the GoXLR has answered quickly for a second after connecting...
+        assert!(device.set_live_lighting(frame("123456")).await.is_err());
+        device.check_settled();
+        assert!(!device.settled && device.answering_quickly_since.is_some());
+        device.answering_quickly_since = Some(Instant::now() - SETTLED);
+        device.check_settled();
+        assert!(device.settled);
+        // ...or for 20 seconds, if its answers are slow.
+        device.settled = false;
+        device.answering_quickly_since = None;
+        device.connected_at = Instant::now() - LONGEST_WAIT;
+        device.check_settled();
+        assert!(device.settled);
+        take(&sent);
 
         device.load_colour_map().await.unwrap();
         device.set_all_fader_display_from_profile().unwrap();
