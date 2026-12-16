@@ -46,7 +46,7 @@ Your GoXLR profiles are never changed. Stop an effect, or close GoXLRGB's servic
 
 <img src="../goxlrgb/docs/creator.png" alt="The effects creator, with layers on the left, the GoXLR in the middle, and the chosen layer's settings on the right">
 
-- **Stack layers** of Solid, Breathe, Wave, Fire, Flicker, Sparkle and Chase.
+- **Stack layers** of 15 looks, from Solid, Wave and Fire to Strobe, Plasma, Ripple, Rain and Fireflies.
 - **Choose exactly which lights** each layer uses, down to single fader lights.
 - **See it live** on your GoXLR as you edit.
 - **Make variations** with Save as new, which keeps the original.

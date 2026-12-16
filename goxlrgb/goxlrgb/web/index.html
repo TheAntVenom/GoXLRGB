@@ -74,7 +74,8 @@
   <section class="scroll panel">
     <div id="layerPart">
       <h2>Look</h2>
-      <div id="looks" class="chips"></div>
+      <button id="lookButton" aria-haspopup="true" aria-label="Look" title="Choose a look"><span id="lookName"></span><span id="lookDots" class="dots"></span><span aria-hidden="true">▾</span></button>
+      <div id="lookPicker" popover><div id="lookGroups"></div><p id="lookAbout" class="quiet"></p></div>
       <h2>Colors</h2>
       <div id="ramp"></div>
       <p id="colorsHint" class="quiet"></p>

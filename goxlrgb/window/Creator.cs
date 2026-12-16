@@ -82,7 +82,15 @@ namespace GoXLRGB
 
         Grid main, creatorPage;
         StackPanel layerList, creatorFoot;
-        WrapPanel groupChips, lookChips, mixChips, directionChips, creatorSwatches;
+        WrapPanel groupChips, mixChips, directionChips, creatorSwatches;
+        Button lookButton;
+        Popup lookPicker;
+        StackPanel lookGroups, lookDots;
+        TextBlock lookName, lookAbout;
+        readonly Dictionary<string, Button> lookTiles = new Dictionary<string, Button>();
+        string previewColors;  // the colors the look previews were last asked for
+        DateTime pickerClosed;
+        const int PreviewLights = 12;
         TextBox nameBox, colorHex;
         Button save, saveNew, pause, undoButton, redoButton, addLayer, duplicateLayer, removeLayer, addColor, removeColor, pickColor, deleteEffect, copyText, newEffect, editEffect;
         Slider layerSpeed, layerSize, layerStrength;
@@ -101,7 +109,7 @@ namespace GoXLRGB
         void PrepareCreator()
         {
             main = Find<Grid>("Main"); creatorPage = Find<Grid>("Creator"); layerList = Find<StackPanel>("Layers"); creatorFoot = Find<StackPanel>("CreatorFoot");
-            groupChips = Find<WrapPanel>("Groups"); lookChips = Find<WrapPanel>("Looks"); mixChips = Find<WrapPanel>("Mixes"); directionChips = Find<WrapPanel>("Directions"); creatorSwatches = Find<WrapPanel>("ColorSwatches");
+            groupChips = Find<WrapPanel>("Groups"); mixChips = Find<WrapPanel>("Mixes"); directionChips = Find<WrapPanel>("Directions"); creatorSwatches = Find<WrapPanel>("ColorSwatches");
             nameBox = Find<TextBox>("EffectName"); colorHex = Find<TextBox>("ColorHex"); ramp = Find<Canvas>("Ramp");
             save = Find<Button>("Save"); saveNew = Find<Button>("SaveNew"); pause = Find<Button>("Pause"); undoButton = Find<Button>("Undo"); redoButton = Find<Button>("Redo");
             addLayer = Find<Button>("AddLayer"); duplicateLayer = Find<Button>("DuplicateLayer"); removeLayer = Find<Button>("RemoveLayer");
@@ -112,6 +120,14 @@ namespace GoXLRGB
             layerSpeedText = Find<TextBlock>("LayerSpeedText"); layerSizeText = Find<TextBlock>("LayerSizeText"); layerStrengthText = Find<TextBlock>("LayerStrengthText"); layerSizeName = Find<TextBlock>("LayerSizeName");
             AutomationProperties.SetName(nameBox, "Effect name"); AutomationProperties.SetName(colorHex, "Layer color code");
             AutomationProperties.SetName(layerSpeed, "Layer speed"); AutomationProperties.SetName(layerSize, "Layer size"); AutomationProperties.SetName(layerStrength, "Layer strength");
+
+            lookButton = Find<Button>("LookButton"); lookPicker = Find<Popup>("LookPicker"); lookGroups = Find<StackPanel>("LookGroups");
+            lookDots = Find<StackPanel>("LookDots"); lookName = Find<TextBlock>("LookName"); lookAbout = Find<TextBlock>("LookAbout");
+            Dots(lookDots, 5, 2);
+            // Clicking the button while it's open closes it first, which mustn't open it again.
+            lookButton.Click += delegate { if (Now != null && DateTime.Now - pickerClosed > TimeSpan.FromMilliseconds(300)) OpenPicker(); };
+            lookPicker.Closed += delegate { pickerClosed = DateTime.Now; };
+            lookPicker.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { lookPicker.IsOpen = false; lookButton.Focus(); e.Handled = true; } };
 
             newEffect.Click += delegate { StartNew(); };
             editEffect.Click += delegate { string id = effect; link.Ask("design", reply => Later(() => OpenCreator(new Design((Json)reply["design"]), id)), "effect", id); };
@@ -164,6 +180,7 @@ namespace GoXLRGB
         {
             bool first = creator == null;
             creator = value;
+            previewColors = null;  // a restarted service needs asking again
             if (design != null) SendPreview();
             if (!first) return;
             var groups = Items(creator, "groups").Select(g => new { Title = (string)g["title"], Lights = Names(g, "lights") }).ToList();
@@ -173,7 +190,7 @@ namespace GoXLRGB
                 var lights = group.Lights;
                 groupChips.Children.Add(Chip(group.Title, lights, () => Edit(null, () => { if (lights.All(Now.Lights.Contains)) Now.Lights.ExceptWith(lights); else Now.Lights.UnionWith(lights); })));
             }
-            foreach (var kind in Items(creator, "looks")) { string name = (string)kind["name"]; lookChips.Children.Add(Chip((string)kind["title"], name, () => Edit(null, () => Now.Look = name))); }
+            BuildPicker();
             foreach (var mix in Items(creator, "mixes")) { string name = (string)mix["name"]; mixChips.Children.Add(Chip((string)mix["title"], name, () => Edit(null, () => Now.Mix = name))); }
             var ways = new[] { "→", "↗", "↑", "↖", "←", "↙", "↓", "↘" };
             var spoken = new[] { "Right", "Up and right", "Up", "Up and left", "Left", "Down and left", "Down", "Down and right" };
@@ -194,6 +211,91 @@ namespace GoXLRGB
                 button.Click += delegate { UseColor(code); };
                 creatorSwatches.Children.Add(button);
             }
+        }
+
+        // ------------------------------------------------ the look picker
+
+        static void Dots(Panel strip, double size, double gap)
+        {
+            for (int i = 0; i < PreviewLights; i++)
+                strip.Children.Add(new System.Windows.Shapes.Ellipse { Width = size, Height = size, Margin = new Thickness(0, 0, i < PreviewLights - 1 ? gap : 0, 0), Fill = new SolidColorBrush(Colors.Black) });
+        }
+
+        void BuildPicker()
+        {
+            var looks = Items(creator, "looks").ToList();
+            foreach (string group in Names(creator, "look_groups"))
+            {
+                lookGroups.Children.Add(new TextBlock { Text = group, Foreground = Paint("8A8A98"), FontSize = 11.5, Margin = new Thickness(1, lookGroups.Children.Count == 0 ? 0 : 8, 0, 5) });
+                var tiles = new UniformGrid { Columns = 3 };
+                foreach (var kind in looks.Where(l => (string)l["group"] == group))
+                {
+                    string name = (string)kind["name"], about = (string)kind["about"];
+                    var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 0) };
+                    Dots(strip, 4, 1.5);
+                    var words = new StackPanel();
+                    words.Children.Add(new TextBlock { Text = (string)kind["title"], FontSize = 12 });
+                    words.Children.Add(strip);
+                    var tile = new Button { Content = words, Tag = name, Padding = new Thickness(7, 5, 7, 6), Margin = new Thickness(0, 0, 5, 5), HorizontalContentAlignment = HorizontalAlignment.Left };
+                    AutomationProperties.SetName(tile, (string)kind["title"]);
+                    AutomationProperties.SetHelpText(tile, about);
+                    tile.MouseEnter += delegate { lookAbout.Text = about; };
+                    tile.GotKeyboardFocus += delegate { lookAbout.Text = about; };
+                    tile.Click += delegate { lookPicker.IsOpen = false; lookButton.Focus(); if (Now != null && Now.Look != name) Edit(null, () => UseLook(Now, kind)); };
+                    lookTiles[name] = tile;
+                    tiles.Children.Add(tile);
+                }
+                lookGroups.Children.Add(tiles);
+            }
+        }
+
+        static void UseLook(Layer layer, Json kind)
+        {
+            layer.Look = (string)kind["name"];
+            var defaults = (Json)kind["defaults"];
+            if (defaults.ContainsKey("direction")) layer.Direction = Convert.ToInt32(defaults["direction"]);
+        }
+
+        void OpenPicker()
+        {
+            foreach (var tile in lookTiles)
+            {
+                bool on = tile.Key == Now.Look;
+                tile.Value.SetResourceReference(Control.BorderBrushProperty, on ? "Accent" : "ButtonEdge");
+                tile.Value.Background = Paint(on ? "1F2A36" : "24242C");
+                AutomationProperties.SetItemStatus(tile.Value, on ? "selected" : "");
+            }
+            lookAbout.Text = (string)Items(creator, "looks").First(l => (string)l["name"] == Now.Look)["about"];
+            lookPicker.Width = Math.Max(lookButton.ActualWidth, 240);
+            lookPicker.IsOpen = true;
+            lookTiles[Now.Look].Focus();
+        }
+
+        // The service sends every look in this layer's colors, as strips of lights.
+        void ShowPreviews(Json strips)
+        {
+            if (design == null || Now == null || strips == null) return;
+            object strip;
+            if (strips.TryGetValue(Now.Look, out strip)) Paint(lookDots, strip);
+            if (lookPicker.IsOpen)
+                foreach (var tile in lookTiles)
+                    if (strips.TryGetValue(tile.Key, out strip)) Paint((Panel)((StackPanel)tile.Value.Content).Children[1], strip);
+        }
+
+        static void Paint(Panel dots, object strip)
+        {
+            var colors = (object[])strip;
+            for (int i = 0; i < dots.Children.Count && i < colors.Length; i++)
+                ((SolidColorBrush)((System.Windows.Shapes.Ellipse)dots.Children[i]).Fill).Color = Device.Parse((string)colors[i]);
+        }
+
+        void SendPreviewColors()
+        {
+            var layer = design == null ? null : Now;
+            string colors = layer == null ? null : string.Join(" ", layer.Colors);
+            if (colors == previewColors) return;
+            previewColors = colors;
+            link.Ask("previews", null, "colors", layer == null ? null : layer.Colors.ToArray());
         }
 
         Button Chip(string text, object tag, Action click)
@@ -247,6 +349,8 @@ namespace GoXLRGB
         void CloseCreator()
         {
             design = null;
+            lookPicker.IsOpen = false;
+            SendPreviewColors();
             link.Ask("preview", null, "design", null);
             device.Editing = false;
             Find<Border>("CreatorStage").Child = null;
@@ -451,18 +555,19 @@ namespace GoXLRGB
             if (layer != null)
             {
                 var uses = Names(looks[layer.Look], "uses");
-                foreach (Button chip in lookChips.Children) Choose(chip, (string)chip.Tag == layer.Look);
+                lookName.Text = (string)looks[layer.Look]["title"];
                 foreach (Button chip in mixChips.Children) Choose(chip, (string)chip.Tag == layer.Mix);
                 foreach (Button chip in directionChips.Children) Choose(chip, (int)chip.Tag == layer.Direction);
                 colorsHint.Text = (string)looks[layer.Look]["colors"];
                 Find<StackPanel>("SpeedPart").Visibility = uses.Contains("speed") ? Visibility.Visible : Visibility.Collapsed;
                 Find<StackPanel>("SizePart").Visibility = uses.Contains("size") ? Visibility.Visible : Visibility.Collapsed;
-                Find<StackPanel>("DirectionPart").Visibility = uses.Contains("direction") && layer.Colors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                bool blend = layer.Look == "solid" || layer.Look == "wave";  // these need two colors before a direction shows
+                Find<StackPanel>("DirectionPart").Visibility = uses.Contains("direction") && (layer.Colors.Count > 1 || !blend) ? Visibility.Visible : Visibility.Collapsed;
                 if (Math.Abs(ToSpeed(layerSpeed.Value) - layer.Speed) > .001) layerSpeed.Value = FromSpeed(layer.Speed);
                 layerSize.Value = layer.Size; layerStrength.Value = layer.Strength;
                 layerSpeedText.Text = layer.Speed.ToString("0.##") + "×"; layerStrengthText.Text = layer.Strength + "%";
-                layerSizeName.Text = layer.Look == "sparkle" ? "Amount" : layer.Look == "chase" ? "Length" : "Size";
-                layerSizeText.Text = layer.Look == "sparkle" ? layer.Size + "%" : SizeWord(layer.Size);
+                layerSizeName.Text = (string)looks[layer.Look]["size"];
+                layerSizeText.Text = (bool)looks[layer.Look]["percent"] ? layer.Size + "%" : SizeWord(layer.Size);
                 ShowColors();
                 Color main = Device.Parse(layer.Colors.OrderByDescending(Vividness).First());
                 double top = Math.Max((int)main.R, Math.Max(main.G, main.B)) / 255.0;
@@ -474,6 +579,7 @@ namespace GoXLRGB
             deleteEffect.Visibility = saveNew.Visibility = editing == null ? Visibility.Collapsed : Visibility.Visible;
             save.Content = saved != null && !Unsaved ? "Saved" : "Save";
             fillingCreator = false;
+            SendPreviewColors();
         }
 
         static int Vividness(string hex) { var c = Device.Parse(hex); return Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)); }

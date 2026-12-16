@@ -17,7 +17,7 @@ from multiprocessing.connection import Client, Listener
 from . import CODE, DATA, VERSION, WINDOWS
 from .effects import COLORABLE, COLORS, TITLES, hexed, lit, make, parse_color, sample
 from .game import Game
-from .layers import GROUPS, LOOKS, MIXES, MOST_COLORS, MOST_LAYERS, STARTERS, Layers, clean, from_text, surprise, to_text
+from .layers import GROUPS, LOOK_GROUPS, LOOKS, MIXES, MOST_COLORS, MOST_LAYERS, STARTERS, Layers, Previews, clean, from_text, surprise, to_text
 from .settings import PLAYABLE, Settings
 from .utility import PORT, LitWatcher, Utility, UtilityError
 
@@ -139,6 +139,7 @@ class Service:
         self.state, self.fps = "stopped", 0
         self.game = self.player = None  # the player is the connection that started the game
         self.preview = self.editor = None  # what the creator is showing, and its connection
+        self.pickers = {}  # the look pickers that are open, by connection
         self.shown = None  # the last frame the GoXLR got
         self.page = None  # on Linux, the web page
 
@@ -255,8 +256,7 @@ class Service:
         """The effects creator's requests."""
         if command == "creator":
             return {"groups": [{"title": t, "lights": lights} for t, lights in GROUPS.items()],
-                    "looks": [{"name": n, "title": t, "uses": uses, "colors": colors}
-                              for n, (t, uses, colors) in LOOKS.items()],
+                    "looks": [{"name": n, **look} for n, look in LOOKS.items()], "look_groups": LOOK_GROUPS,
                     "mixes": [{"name": n, "title": t} for n, t in MIXES.items()],
                     "starters": [{"title": t, "design": design} for t, design in STARTERS.items()],
                     "most_layers": MOST_LAYERS, "most_colors": MOST_COLORS}
@@ -304,6 +304,12 @@ class Service:
 
     def answer(self, request, connection=None):
         command = request.get("command")
+        if command == "previews":  # the look picker opened or closed. It gets its strips with each status.
+            if request["colors"] is None:
+                self.pickers.pop(connection, None)
+            else:
+                self.pickers[connection] = Previews(request["colors"])
+            return {}
         if command in ("creator", "design", "preview", "save", "delete", "copy", "paste", "surprise"):
             return self.create(command, request, connection)
         if command == "look":
@@ -340,6 +346,9 @@ class Service:
                  "hex": hexed(parse_color(color)) if color else "",
                  "main": hexed(self.main()),
                  "game": {"score": game.score, "paused": game.paused} if game else None}
+        picker = self.pickers.get(connection)
+        if picker:
+            reply["previews"] = picker.frame(time.perf_counter())
         if request.get("frame"):
             # The creator shows its effect even without a GoXLR.
             reply["frame"] = self.shown or (preview.now() if preview else None)
@@ -376,6 +385,7 @@ class Service:
 
     def left(self, connection):
         """A window closed, so stop what only it was using."""
+        self.pickers.pop(connection, None)
         if self.player is connection:
             self.game = self.player = None
             self.changed.set()

@@ -166,6 +166,8 @@ namespace GoXLRGB
             object frame, channels, volumes;
             s.TryGetValue("frame", out frame); s.TryGetValue("channels", out channels); s.TryGetValue("volumes", out volumes);
             if (link.Visible) device.Show(frame as Json, channels as Json, volumes as Json);
+            object previews;
+            if (s.TryGetValue("previews", out previews)) ShowPreviews(previews as Json);
 
             if (design == null) Accent(gaming ? Color.FromRgb(0x35, 0xD0, 0x7F) : Device.Parse(s["main"]));
             filling = true;

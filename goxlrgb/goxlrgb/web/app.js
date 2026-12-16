@@ -174,6 +174,7 @@ function showStatus(s) {
   playing = s.playing;
   gaming = !!s.game;
   if (!document.hidden) device.show(s.frame, s.channels, s.volumes);
+  if (s.previews) showPreviews(s.previews);
   if (!design) accent(gaming ? [0x35, 0xd0, 0x7f] : rgb(s.main));
 
   for (const card of $("effects").children) press(card, card.dataset.name === s.effect && !gaming);

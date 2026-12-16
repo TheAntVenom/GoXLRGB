@@ -169,7 +169,17 @@
       <Border Grid.Column="2" Background="#16161A" BorderBrush="#26262D" BorderThickness="1" CornerRadius="10" Padding="15,13,10,10">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="LayerPart" Margin="0,0,5,0">
           <TextBlock Style="{StaticResource Heading}" Text="Look" Margin="0,0,0,8"/>
-          <WrapPanel x:Name="Looks" Margin="0,0,0,8"/>
+          <Button x:Name="LookButton" HorizontalContentAlignment="Stretch" Padding="10,7" Margin="0,0,0,12" AutomationProperties.Name="Look" ToolTip="Choose a look">
+            <DockPanel><TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Margin="9,1,0,0" VerticalAlignment="Center"/>
+              <StackPanel x:Name="LookDots" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"/>
+              <TextBlock x:Name="LookName" VerticalAlignment="Center" FontSize="14"/></DockPanel>
+          </Button>
+          <Popup x:Name="LookPicker" PlacementTarget="{Binding ElementName=LookButton}" Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+            <Border Background="#1B1B21" BorderBrush="#3A3A46" BorderThickness="1" CornerRadius="10" Padding="11,9,11,10">
+              <StackPanel><StackPanel x:Name="LookGroups"/>
+                <TextBlock x:Name="LookAbout" Style="{StaticResource Quiet}" FontSize="12" Margin="0,7,0,0" TextWrapping="Wrap"/></StackPanel>
+            </Border>
+          </Popup>
           <TextBlock Style="{StaticResource Heading}" Text="Colors" Margin="0,0,0,5"/>
           <Canvas x:Name="Ramp" Height="30" Background="Transparent"/>
           <TextBlock x:Name="ColorsHint" Style="{StaticResource Quiet}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,8"/>

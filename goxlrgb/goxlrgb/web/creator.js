@@ -5,6 +5,9 @@ let design = null;  // what's being edited, {name, layers, chosen}, or null when
 let editing = null, saved = null;  // its id if it's been saved before, and how it looked then
 let nextKey = 0, chosenColor = 0, paused = false, lastEdit = null, lastEditAt = 0, surpriseName = null, dragged = null;
 let undone = [], done = [];  // steps to redo and to undo
+let previewColors = null;  // the colors the look previews were last asked for
+const PREVIEW_LIGHTS = 12;
+const dots = () => make("span", { className: "dots" }, ...Array.from({ length: PREVIEW_LIGHTS }, () => make("i")));
 
 const layerNow = () => design?.layers[design.chosen];
 const copyLayer = layer => ({ ...layer, lights: new Set(layer.lights), colors: [...layer.colors] });
@@ -20,18 +23,67 @@ const unsaved = () => saved === null ? done.length > 0 : saved !== asText(design
 function showOffers(value) {
   const first = !offers;
   offers = { ...value, all: [{ title: "Everything", lights: value.groups.flatMap(g => g.lights) }, ...value.groups] };
-  if (design) sendPreview();
+  previewColors = null;  // a restarted service needs asking again
+  if (design) { sendPreview(); sendPreviewColors(); }
   if (!first) return;
   const chip = (words, data, use) => Object.assign(make("button", { textContent: words, onclick: () => { if (layerNow()) edit(null, () => use(layerNow())); } }), { data });
   $("groups").replaceChildren(...offers.all.map(g => chip(g.title, g.lights, layer => {
     const had = g.lights.every(l => layer.lights.has(l));
     for (const l of g.lights) if (had) layer.lights.delete(l); else layer.lights.add(l);
   })));
-  $("looks").replaceChildren(...offers.looks.map(l => chip(l.title, l.name, layer => layer.look = l.name)));
+  buildPicker();
   $("mixes").replaceChildren(...offers.mixes.map(m => chip(m.title, m.name, layer => layer.mix = m.name)));
   const spoken = ["Right", "Up and right", "Up", "Up and left", "Left", "Down and left", "Down", "Down and right"];
   $("directions").replaceChildren(...[..."→↗↑↖←↙↓↘"].map((way, i) =>
     Object.assign(chip(way, i * 45, layer => layer.direction = i * 45), { title: spoken[i], ariaLabel: spoken[i] })));
+}
+
+// ------------------------------------------------ the look picker
+
+function buildPicker() {
+  $("lookDots").replaceWith(Object.assign(dots(), { id: "lookDots" }));
+  $("lookGroups").replaceChildren(...offers.look_groups.flatMap(group => [make("h3", { textContent: group }),
+    make("div", { className: "tiles" }, ...offers.looks.filter(l => l.group === group).map(l => {
+      const tile = make("button", { title: "", ariaLabel: l.title, ariaDescription: l.about }, make("span", { textContent: l.title }), dots());
+      tile.dataset.look = l.name;
+      tile.onmouseenter = tile.onfocus = () => { $("lookAbout").textContent = l.about; };
+      tile.onclick = () => {
+        $("lookPicker").hidePopover();
+        $("lookButton").focus();
+        const layer = layerNow();
+        if (layer && layer.look !== l.name) edit(null, () => { layer.look = l.name; if ("direction" in l.defaults) layer.direction = l.defaults.direction; });
+      };
+      return tile;
+    }))]));
+  $("lookButton").onclick = () => {
+    const layer = layerNow(), picker = $("lookPicker");
+    if (!layer) return;
+    for (const tile of picker.querySelectorAll(".tiles button")) press(tile, tile.dataset.look === layer.look);
+    $("lookAbout").textContent = offers.looks.find(l => l.name === layer.look).about;
+    const at = $("lookButton").getBoundingClientRect();
+    picker.style.width = Math.max(at.width, 240) + "px";
+    picker.style.left = Math.min(at.left, innerWidth - Math.max(at.width, 240) - 8) + "px";
+    picker.style.top = at.bottom + 4 + "px";
+    picker.showPopover();
+    picker.querySelector(`[data-look="${layer.look}"]`).focus();
+  };
+}
+
+// The service sends every look in this layer's colors, as strips of lights.
+function showPreviews(strips) {
+  const layer = layerNow();
+  if (!design || !layer || !strips) return;
+  const paint = (strip, colors) => { if (colors) [...strip.children].forEach((dot, i) => { dot.style.background = "#" + colors[i]; }); };
+  paint($("lookDots"), strips[layer.look]);
+  if ($("lookPicker").matches(":popover-open"))
+    for (const tile of $("lookPicker").querySelectorAll(".tiles button")) paint(tile.querySelector(".dots"), strips[tile.dataset.look]);
+}
+
+function sendPreviewColors() {
+  const layer = design && layerNow(), colors = layer ? layer.colors.join(" ") : null;
+  if (colors === previewColors) return;
+  previewColors = colors;
+  ask("previews", { colors: layer ? [...layer.colors] : null });
 }
 
 function showSwatches() {
@@ -71,6 +123,8 @@ function openCreator(json, id) {
 
 function closeCreator() {
   design = null;
+  if ($("lookPicker").matches(":popover-open")) $("lookPicker").hidePopover();
+  sendPreviewColors();
   ask("preview", { design: null });
   $("creator").hidden = $("creatorFoot").hidden = true;
   $("main").hidden = $("startupPart").hidden = false;
@@ -231,18 +285,20 @@ function showDesign() {
   $("lightsTitle").textContent = layer ? `Which lights should ${kind.title} use?` : "Add a layer to get started";
   $("creatorHint").textContent = !layer ? "" : layer.lights.size ? "Click a light to add or remove it, or drag across several." : "Choose a group above, or click lights on the GoXLR.";
   if (layer) {
-    for (const [id, value] of [["looks", layer.look], ["mixes", layer.mix], ["directions", layer.direction]])
+    $("lookName").textContent = kind.title;
+    for (const [id, value] of [["mixes", layer.mix], ["directions", layer.direction]])
       for (const chip of $(id).children) press(chip, chip.data === value);
     $("colorsHint").textContent = kind.colors;
     $("speedPart").hidden = !kind.uses.includes("speed");
     $("sizePart").hidden = !kind.uses.includes("size");
-    $("directionPart").hidden = !kind.uses.includes("direction") || layer.colors.length < 2;
+    const blend = layer.look === "solid" || layer.look === "wave";  // these need two colors before a direction shows
+    $("directionPart").hidden = !kind.uses.includes("direction") || (layer.colors.length < 2 && blend);
     if (Math.abs(toSpeed(+$("layerSpeed").value) - layer.speed) > 0.001) $("layerSpeed").value = fromSpeed(layer.speed);
     $("layerSize").value = layer.size; $("layerStrength").value = layer.strength;
     $("layerSpeedText").textContent = Math.round(layer.speed * 100) / 100 + "×";
     $("layerStrengthText").textContent = layer.strength + "%";
-    $("layerSizeName").textContent = layer.look === "sparkle" ? "Amount" : layer.look === "chase" ? "Length" : "Size";
-    $("layerSizeText").textContent = layer.look === "sparkle" ? layer.size + "%" : sizeWord(layer.size);
+    $("layerSizeName").textContent = kind.size;
+    $("layerSizeText").textContent = kind.percent ? layer.size + "%" : sizeWord(layer.size);
     showColors(layer);
     const vivid = color => Math.max(...rgb(color)) - Math.min(...rgb(color));
     const main = rgb(layer.colors.reduce((best, color) => vivid(color) > vivid(best) ? color : best)), top = Math.max(...main) / 255;
@@ -252,6 +308,7 @@ function showDesign() {
   $("undo").disabled = !done.length; $("redo").disabled = !undone.length;
   $("deleteEffect").hidden = $("saveNew").hidden = editing === null;
   $("save").textContent = saved !== null && !unsaved() ? "Saved" : "Save";
+  sendPreviewColors();
 }
 
 function eyeIcon(hidden) {
