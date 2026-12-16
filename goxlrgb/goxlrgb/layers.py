@@ -11,7 +11,7 @@ import math
 import random
 import zlib
 
-from .effects import (BUTTONS, DIALS, FADERS, LIGHTS, LOGO, PLACES, SCREENS, Noise, Snake, build, heat, hexed, lit,
+from .effects import (BUTTONS, DIALS, FADERS, LIGHTS, LOGO, PLACES, SCREENS, Noise, Snake, build, flames, heat, hexed, lit,
                       parse_color)
 
 
@@ -32,11 +32,16 @@ GROUPS = {
 }
 
 
-def look(title, group, uses, colors, about, size="Size", percent=False, **defaults):
+def look(title, group, uses, colors, about, size="Size", units="word", **defaults):
     """What a look is called, where the picker shows it, which settings it uses, what its colors mean, what it does,
-    what its size slider is called, whether that shows as a percentage, and settings to switch to with it."""
+    what its size slider is called, how its value shows (word, percent or ms), and settings to switch to with it."""
     return {"title": title, "group": group, "uses": uses, "colors": colors, "about": about, "size": size,
-            "percent": percent, "defaults": defaults}
+            "units": units, "defaults": defaults}
+
+
+def strobe_on(size):
+    """How long a strobe's flash lasts, in seconds: from 20 ms to 0.6 seconds."""
+    return 0.02 * 30 ** (size / 100)
 
 
 LOOK_GROUPS = ("Steady", "Moving", "Natural", "Bits of light")
@@ -45,30 +50,31 @@ LOOKS = {
                   "One color, or several blended across the lights"),
     "breathe": look("Breathe", "Steady", ("speed",), "Fades through these colors and back.",
                     "Fades through the colors and back"),
-    "strobe": look("Strobe", "Steady", ("speed", "size"), "The first is off. Flashes go through the rest in turn.",
-                   "Flashes on and off", "On for", True),
+    "strobe": look("Strobe", "Steady", ("speed", "size", "randomness"), "The first is off. Flashes go through the rest in turn.",
+                   "Flashes on and off", "On for", "ms"),
     "wave": look("Wave", "Moving", ("speed", "size", "direction"), "These colors roll across the lights.",
                  "The colors roll across the lights"),
     "stripes": look("Stripes", "Moving", ("speed", "size", "direction"), "Each color is a stripe, in turn.",
                     "Hard-edged bands that slide along", "Width"),
     "bounce": look("Bounce", "Moving", ("speed", "size", "direction"), "From the background to the middle of the band.",
                    "A band sweeps one way, then back", "Width"),
-    "chase": look("Chase", "Moving", ("speed", "size"), "From the background to the head of the chase.",
+    "chase": look("Chase", "Moving", ("speed", "size", "reverse"), "From the background to the head of the chase.",
                   "Runs around the lights with a tail", "Length"),
-    "sweep": look("Sweep", "Moving", ("speed", "size"), "From the background to the front of the beam.",
+    "sweep": look("Sweep", "Moving", ("speed", "size", "reverse"), "From the background to the front of the beam.",
                   "A beam turns like a radar", "Beam"),
-    "fire": look("Fire", "Natural", ("speed", "size"), "From coolest to hottest.", "Flames rise up the faders"),
+    "fire": look("Fire", "Natural", ("speed", "size", "direction"), "From coolest to hottest.", "Flames rise up the faders",
+                 direction=90),
     "flicker": look("Flicker", "Natural", ("speed", "size"), "From darkest to brightest.", "Restless, like candlelight"),
     "plasma": look("Plasma", "Natural", ("speed", "size"), "These colors swirl and blend into each other.",
                    "Smooth colors that swirl and blend"),
     "sparkle": look("Sparkle", "Bits of light", ("speed", "size"), "The first is the background. Sparks flash to the last.",
-                    "Sparks flash here and there", "Amount", True),
+                    "Sparks flash here and there", "Amount", "percent"),
     "ripple": look("Ripple", "Bits of light", ("speed", "size"), "The first is the background. Rings fade from the last.",
                    "Rings spread out from random spots"),
     "rain": look("Rain", "Bits of light", ("speed", "size", "direction"), "From the background to the front of each drop.",
-                 "Drops fall down the fader strips", "Drops", True, direction=270),
+                 "Drops fall down the fader strips", "Drop length", direction=270),
     "fireflies": look("Fireflies", "Bits of light", ("speed", "size"), "The first is the background. Fireflies glow to the last.",
-                      "Soft dots wander around", "Amount", True),
+                      "Soft dots wander around", "Amount", "percent"),
 }
 MIXES = {"cover": "Cover them", "add": "Add light", "dim": "Dim them"}
 MOST_LAYERS, MOST_COLORS, LONGEST_NAME = 12, 8, 40
@@ -101,13 +107,22 @@ def clean_layer(layer):
             or not all(isinstance(color, str) for color in colors)):
         raise ValueError(f"A layer needs 1 to {MOST_COLORS} colors.")
     used = set(lights)
-    return {"look": choice(layer, "look", "solid", LOOKS),
+    look = choice(layer, "look", "solid", LOOKS)
+    direction = number(layer, "direction", 0, 0, 359)
+    if look == "fire" and "reverse" not in layer:
+        direction = 90  # saved before fire had a direction, so it rises as it always did
+    reverse = layer.get("reverse", False)
+    if not isinstance(reverse, bool):
+        raise ValueError("A layer's reverse must be true or false.")
+    return {"look": look,
             "lights": [light for light in NAMES if light in used],
             "colors": [hexed(parse_color(color)) for color in colors],
             "speed": number(layer, "speed", 1, 0.1, 5),
             "size": number(layer, "size", 50, 0, 100),
             "strength": number(layer, "strength", 100, 0, 100),
-            "direction": number(layer, "direction", 0, 0, 359),
+            "direction": direction,
+            "randomness": number(layer, "randomness", 0, 0, 100),
+            "reverse": reverse,
             "mix": choice(layer, "mix", "cover", MIXES),
             "hidden": layer.get("hidden") is True}
 
@@ -202,6 +217,8 @@ class Layer:
             self.lay_track()
         if layer["look"] == "rain":
             self.lay_rain(angle)
+        if layer["look"] == "fire":
+            self.lay_flow(angle)
 
     def lay_track(self):
         """Run through this layer's lights only, without waiting at the gaps between them."""
@@ -223,7 +240,19 @@ class Layer:
         return (self.along[name] / (10 * self.scale) - t / 4) % 1
 
     def fire(self, name, t):
-        return heat(NOISE, name, t / 2, 200 * self.key, self.scale)
+        if self.layer["direction"] == 90:  # up the faders, as it always was
+            return heat(NOISE, name, t / 2, 200 * self.key, self.scale)
+        # Any other way, flames travel across this layer's lights, in columns across the way they go.
+        rise, column = self.flow[name]
+        return flames(NOISE, 200 * self.key + column + 0.5, rise, t / 2, self.scale)
+
+    def lay_flow(self, angle):
+        """For fire going another way: how far along each light is, from 0 to 14 like a fader, and its column."""
+        up = {name: PLACES[name][0] * math.cos(angle) + PLACES[name][1] * math.sin(angle) for name in self.lights}
+        low, high = min(up.values(), default=0), max(up.values(), default=0)
+        self.flow = {name: ((up[name] - low) / ((high - low) or 1) * (LIGHTS - 1),
+                            round((-PLACES[name][0] * math.sin(angle) + PLACES[name][1] * math.cos(angle)) * 2.6))
+                     for name in self.lights}
 
     def flicker(self, name, t):
         x, y = (v / self.scale for v in PLACES[name])
@@ -242,17 +271,24 @@ class Layer:
         return min(part / 0.12, 1) * (1 - part) ** 1.5
 
     def chase(self, name, t):
-        behind = (13 * t - self.track[name]) % self.track_length
+        head = self.track[name] + 13 * t if self.layer["reverse"] else 13 * t - self.track[name]
+        behind = head % self.track_length
         tail = min(5 * self.scale, self.track_length)
         return (1 - behind / tail) ** 1.5 if behind < tail else 0
 
     def strobe(self, name, t):
-        """Once a second at normal speed. Each flash takes the next color."""
-        flash, part = divmod(t, 1)
-        if part >= 0.05 + 0.9 * self.layer["size"] / 100:
-            return 0
-        steps = len(self.colors) - 1
-        return (1 + flash % steps) / steps
+        """Once a second at normal speed. Each flash takes the next color, and lasts as long whatever the speed.
+        Randomness moves flashes earlier or later, and leaves some out."""
+        steps, randomness = len(self.colors) - 1, self.layer["randomness"] / 100
+        on = min(strobe_on(self.layer["size"]) * self.layer["speed"], 0.9)
+        for flash in range(math.floor(t) - 1, math.floor(t) + 2):
+            luck = NOISE.table[(flash * 7919 + self.key * 131) & 4095], NOISE.table[(flash * 104729 + self.key * 17) & 4095]
+            if luck[1] < 0.35 * randomness:
+                continue
+            start = flash + (luck[0] - 0.5) * 0.9 * randomness
+            if start <= t < start + on:
+                return (1 + flash % steps) / steps
+        return 0
 
     def stripes(self, name, t):
         """Each color in turn, with edges just soft enough to glide between lights instead of jumping."""
@@ -270,7 +306,7 @@ class Layer:
         """Around the middle of this layer's lights."""
         x, y = PLACES[name]
         turned = math.atan2(y - self.middle[1], x - self.middle[0]) / math.tau
-        behind = (t * 0.5 - turned) % 1
+        behind = (turned + t * 0.5 if self.layer["reverse"] else t * 0.5 - turned) % 1
         tail = min(0.25 * self.scale, 0.95)
         return (1 - behind / tail) ** 2 if behind < tail else 0
 
@@ -308,7 +344,7 @@ class Layer:
         self.fall = {name: PLACES[name][0] * travel[0] + PLACES[name][1] * travel[1] for name in self.lights}
         self.column = {name: round((PLACES[name][0] * across[0] + PLACES[name][1] * across[1]) * 2) for name in self.lights}
         low, high = min(self.fall.values(), default=0), max(self.fall.values(), default=0)
-        self.trail = 2.2 * self.scale ** 0.5
+        self.trail = 2.2 * self.scale
         self.span = (low - self.trail, high - low + 2 * self.trail + 3)
         self.drops = {}
         for column in set(self.column.values()):
@@ -318,7 +354,7 @@ class Layer:
     def rain(self, name, t):
         start, length = self.span
         level, fall = 0, self.fall[name]
-        for speed, offset in self.drops[self.column[name]][:1 + round(3 * self.layer["size"] / 100)]:
+        for speed, offset in self.drops[self.column[name]][:3]:
             past = start + (t * speed + offset * length) % length - fall  # how far the front has gone by
             if 0 <= past < self.trail:
                 level = max(level, (1 - past / self.trail) ** 1.5)
@@ -326,6 +362,7 @@ class Layer:
 
     def fireflies(self, name, t):
         """They wander inside the area this layer's lights cover, and glow on and off."""
+        t *= 2
         x, y = PLACES[name]
         return max((max(0, 1 - math.hypot(x - fx, y - fy) / 1.3) ** 1.5 * glow for fx, fy, glow in self.flies(t)), default=0)
 
@@ -469,7 +506,8 @@ def surprise(rng=random):
         "solid": [color(first, 0.7), color(second, 0.7)],
         "plasma": [color(first, 0.3), color(second), color(third, 0.6)]}[base]))
     look = rng.choice(("fire", "fire", "flicker", "chase", "wave", "rain", "bounce"))
-    more = {"direction": 270} if look == "rain" else {"direction": rng.choice((90, 270))} if look == "bounce" else {}
+    more = ({"direction": 270} if look == "rain" else {"direction": rng.choice((90, 270))} if look == "bounce" else
+            {"direction": 90} if look == "fire" else {})
     layers.append(layer(look, ["Faders"], [color(first), color(second), color(second, 0.1)] if look == "wave" else
                         glow(rng.choice(hues), second), **more))
     if rng.random() < 0.7:

@@ -291,14 +291,18 @@ function showDesign() {
     $("colorsHint").textContent = kind.colors;
     $("speedPart").hidden = !kind.uses.includes("speed");
     $("sizePart").hidden = !kind.uses.includes("size");
-    const blend = layer.look === "solid" || layer.look === "wave";  // these need two colors before a direction shows
-    $("directionPart").hidden = !kind.uses.includes("direction") || (layer.colors.length < 2 && blend);
+    // One solid color has no direction to show.
+    $("directionPart").hidden = !kind.uses.includes("direction") || (layer.colors.length < 2 && layer.look === "solid");
+    $("randomPart").hidden = !kind.uses.includes("randomness");
+    $("reversePart").hidden = !kind.uses.includes("reverse");
+    press($("reverse"), layer.reverse);
+    $("layerRandom").value = layer.randomness; $("layerRandomText").textContent = layer.randomness + "%";
     if (Math.abs(toSpeed(+$("layerSpeed").value) - layer.speed) > 0.001) $("layerSpeed").value = fromSpeed(layer.speed);
     $("layerSize").value = layer.size; $("layerStrength").value = layer.strength;
     $("layerSpeedText").textContent = Math.round(layer.speed * 100) / 100 + "×";
     $("layerStrengthText").textContent = layer.strength + "%";
     $("layerSizeName").textContent = kind.size;
-    $("layerSizeText").textContent = kind.percent ? layer.size + "%" : sizeWord(layer.size);
+    $("layerSizeText").textContent = kind.units === "percent" ? layer.size + "%" : kind.units === "ms" ? Math.round(20 * 30 ** (layer.size / 100)) + " ms" : sizeWord(layer.size);
     showColors(layer);
     const vivid = color => Math.max(...rgb(color)) - Math.min(...rgb(color));
     const main = rgb(layer.colors.reduce((best, color) => vivid(color) > vivid(best) ? color : best)), top = Math.max(...main) / 255;
@@ -382,12 +386,14 @@ addEventListener("DOMContentLoaded", () => {
   $("deleteEffect").onclick = deleteDesign;
   $("surprise").onclick = surprise;
   $("effectName").oninput = () => edit("name", () => design.name = $("effectName").value);
-  $("addLayer").onclick = () => addLayer({ look: "solid", mix: "cover", lights: new Set(), colors: ["FF4500"], speed: 1, size: 50, strength: 100, direction: 0, hidden: false });
+  $("addLayer").onclick = () => addLayer({ look: "solid", mix: "cover", lights: new Set(), colors: ["FF4500"], speed: 1, size: 50, strength: 100, direction: 0, randomness: 0, reverse: false, hidden: false });
   $("duplicateLayer").onclick = () => addLayer(copyLayer(layerNow()));
   $("removeLayer").onclick = () => edit(null, () => { design.layers.splice(design.chosen, 1); design.chosen = Math.max(0, Math.min(design.chosen, design.layers.length - 1)); });
   $("layerSpeed").oninput = () => edit("speed", () => layerNow().speed = toSpeed(+$("layerSpeed").value));
   $("layerSize").oninput = () => edit("size", () => layerNow().size = +$("layerSize").value);
   $("layerStrength").oninput = () => edit("strength", () => layerNow().strength = +$("layerStrength").value);
+  $("layerRandom").oninput = () => edit("randomness", () => layerNow().randomness = +$("layerRandom").value);
+  $("reverse").onclick = () => { const layer = layerNow(); if (layer) edit(null, () => layer.reverse = !layer.reverse); };
   $("addColor").onclick = () => { const count = layerNow().colors.length; addColorAt(count === 1 ? 1 : (chosenColor + 0.5) / (count - 1)); };
   $("removeColor").onclick = () => edit(null, () => { layerNow().colors.splice(chosenColor, 1); chosenColor = Math.min(chosenColor, layerNow().colors.length - 1); });
   $("pickColor").onclick = () => pickColor(layerNow().colors[chosenColor], useColor);

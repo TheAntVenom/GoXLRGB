@@ -197,6 +197,10 @@
           <StackPanel x:Name="SizePart">
             <DockPanel><TextBlock x:Name="LayerSizeText" DockPanel.Dock="Right"/><TextBlock x:Name="LayerSizeName" Text="Size" Foreground="#B9B9C3"/></DockPanel>
             <Slider x:Name="LayerSize" Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,3,0,8"/></StackPanel>
+          <StackPanel x:Name="RandomPart">
+            <DockPanel><TextBlock x:Name="LayerRandomText" DockPanel.Dock="Right"/><TextBlock Text="Randomness" Foreground="#B9B9C3"/></DockPanel>
+            <Slider x:Name="LayerRandom" Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,3,0,8"/></StackPanel>
+          <WrapPanel x:Name="ReversePart" Margin="0,0,0,6"/>
           <DockPanel><TextBlock x:Name="LayerStrengthText" DockPanel.Dock="Right"/><TextBlock Text="Strength" Foreground="#B9B9C3"/></DockPanel>
           <Slider x:Name="LayerStrength" Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,3,0,10"/>
           <TextBlock Style="{StaticResource Heading}" Text="Over the layers below" Margin="0,0,0,7"/>

@@ -106,6 +106,11 @@ namespace GoXLRGB
             link.Status += value => Later(() => ShowStatus(value));
             link.Problem += text => Later(() => ShowProblem(text));
             if (Testing != null) { window.ShowActivated = false; window.ShowInTaskbar = false; }
+            // Tests can say where the window goes, so it stays out of the way.
+            var at = (Environment.GetEnvironmentVariable("GOXLRGB_TEST_AT") ?? "").Split(',');
+            double x, y;
+            if (Testing != null && at.Length == 2 && double.TryParse(at[0], out x) && double.TryParse(at[1], out y))
+            { window.WindowStartupLocation = WindowStartupLocation.Manual; window.Left = x; window.Top = y; }
             link.Start();
         }
 

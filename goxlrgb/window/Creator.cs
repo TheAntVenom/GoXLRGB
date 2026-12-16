@@ -21,8 +21,8 @@ namespace GoXLRGB
         public HashSet<string> Lights = new HashSet<string>();
         public List<string> Colors = new List<string> { "FFFFFF" };
         public double Speed = 1;
-        public int Size = 50, Strength = 100, Direction;
-        public bool Hidden;
+        public int Size = 50, Strength = 100, Direction, Randomness;
+        public bool Hidden, Reverse;
 
         public Layer() { }
 
@@ -33,6 +33,7 @@ namespace GoXLRGB
             Colors = ((object[])j["colors"]).Cast<string>().ToList();
             Speed = Convert.ToDouble(j["speed"]);
             Size = Convert.ToInt32(j["size"]); Strength = Convert.ToInt32(j["strength"]); Direction = Convert.ToInt32(j["direction"]);
+            Randomness = Convert.ToInt32(j["randomness"]); Reverse = (bool)j["reverse"];
         }
 
         public Layer Copy()
@@ -46,7 +47,7 @@ namespace GoXLRGB
         public Json ToJson()
         {
             return new Json { { "look", Look }, { "lights", Lights.OrderBy(l => l, StringComparer.Ordinal).ToArray() }, { "colors", Colors.ToArray() }, { "speed", Speed },
-                { "size", Size }, { "strength", Strength }, { "direction", Direction }, { "mix", Mix }, { "hidden", Hidden } };
+                { "size", Size }, { "strength", Strength }, { "direction", Direction }, { "randomness", Randomness }, { "reverse", Reverse }, { "mix", Mix }, { "hidden", Hidden } };
         }
     }
 
@@ -89,11 +90,13 @@ namespace GoXLRGB
         TextBlock lookName, lookAbout;
         readonly Dictionary<string, Button> lookTiles = new Dictionary<string, Button>();
         string previewColors;  // the colors the look previews were last asked for
+        bool closedByButton;  // pressing the button closed it, so that click mustn't open it again
         DateTime pickerClosed;
         const int PreviewLights = 12;
         TextBox nameBox, colorHex;
         Button save, saveNew, pause, undoButton, redoButton, addLayer, duplicateLayer, removeLayer, addColor, removeColor, pickColor, deleteEffect, copyText, newEffect, editEffect;
-        Slider layerSpeed, layerSize, layerStrength;
+        Slider layerSpeed, layerSize, layerStrength, layerRandom;
+        Button reverseChip;
         TextBlock lightsTitle, creatorHint, colorsHint, layerSpeedText, layerSizeText, layerStrengthText, layerSizeName;
         Canvas ramp;
 
@@ -115,7 +118,7 @@ namespace GoXLRGB
             addLayer = Find<Button>("AddLayer"); duplicateLayer = Find<Button>("DuplicateLayer"); removeLayer = Find<Button>("RemoveLayer");
             addColor = Find<Button>("AddColor"); removeColor = Find<Button>("RemoveColor"); pickColor = Find<Button>("PickLayerColor");
             deleteEffect = Find<Button>("DeleteEffect"); copyText = Find<Button>("CopyText"); newEffect = Find<Button>("NewEffect"); editEffect = Find<Button>("EditEffect");
-            layerSpeed = Find<Slider>("LayerSpeed"); layerSize = Find<Slider>("LayerSize"); layerStrength = Find<Slider>("LayerStrength");
+            layerSpeed = Find<Slider>("LayerSpeed"); layerSize = Find<Slider>("LayerSize"); layerStrength = Find<Slider>("LayerStrength"); layerRandom = Find<Slider>("LayerRandom");
             lightsTitle = Find<TextBlock>("LightsTitle"); creatorHint = Find<TextBlock>("CreatorHint"); colorsHint = Find<TextBlock>("ColorsHint");
             layerSpeedText = Find<TextBlock>("LayerSpeedText"); layerSizeText = Find<TextBlock>("LayerSizeText"); layerStrengthText = Find<TextBlock>("LayerStrengthText"); layerSizeName = Find<TextBlock>("LayerSizeName");
             AutomationProperties.SetName(nameBox, "Effect name"); AutomationProperties.SetName(colorHex, "Layer color code");
@@ -125,8 +128,8 @@ namespace GoXLRGB
             lookDots = Find<StackPanel>("LookDots"); lookName = Find<TextBlock>("LookName"); lookAbout = Find<TextBlock>("LookAbout");
             Dots(lookDots, 5, 2);
             // Clicking the button while it's open closes it first, which mustn't open it again.
-            lookButton.Click += delegate { if (Now != null && DateTime.Now - pickerClosed > TimeSpan.FromMilliseconds(300)) OpenPicker(); };
-            lookPicker.Closed += delegate { pickerClosed = DateTime.Now; };
+            lookButton.Click += delegate { if (Now != null && !(closedByButton && DateTime.Now - pickerClosed < TimeSpan.FromSeconds(1))) OpenPicker(); closedByButton = false; };
+            lookPicker.Closed += delegate { pickerClosed = DateTime.Now; closedByButton = lookButton.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed; };
             lookPicker.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { lookPicker.IsOpen = false; lookButton.Focus(); e.Handled = true; } };
 
             newEffect.Click += delegate { StartNew(); };
@@ -149,6 +152,11 @@ namespace GoXLRGB
             layerSpeed.ValueChanged += delegate { if (!fillingCreator && Now != null) Edit("speed", () => Now.Speed = ToSpeed(layerSpeed.Value)); };
             layerSize.ValueChanged += delegate { if (!fillingCreator && Now != null) Edit("size", () => Now.Size = (int)layerSize.Value); };
             layerStrength.ValueChanged += delegate { if (!fillingCreator && Now != null) Edit("strength", () => Now.Strength = (int)layerStrength.Value); };
+            layerRandom.ValueChanged += delegate { if (!fillingCreator && Now != null) Edit("randomness", () => Now.Randomness = (int)layerRandom.Value); };
+            AutomationProperties.SetName(layerRandom, "Layer randomness");
+            reverseChip = Chip("Reverse", null, () => Edit(null, () => Now.Reverse = !Now.Reverse));
+            reverseChip.ToolTip = "Go the other way";
+            Find<WrapPanel>("ReversePart").Children.Add(reverseChip);
 
             ramp.SizeChanged += delegate { if (design != null) ShowColors(); };
             ramp.MouseLeftButtonDown += (s, e) => AddColorAt(e.GetPosition(ramp).X / Math.Max(1, ramp.ActualWidth));
@@ -561,13 +569,18 @@ namespace GoXLRGB
                 colorsHint.Text = (string)looks[layer.Look]["colors"];
                 Find<StackPanel>("SpeedPart").Visibility = uses.Contains("speed") ? Visibility.Visible : Visibility.Collapsed;
                 Find<StackPanel>("SizePart").Visibility = uses.Contains("size") ? Visibility.Visible : Visibility.Collapsed;
-                bool blend = layer.Look == "solid" || layer.Look == "wave";  // these need two colors before a direction shows
-                Find<StackPanel>("DirectionPart").Visibility = uses.Contains("direction") && (layer.Colors.Count > 1 || !blend) ? Visibility.Visible : Visibility.Collapsed;
+                // One solid color has no direction to show.
+                Find<StackPanel>("DirectionPart").Visibility = uses.Contains("direction") && (layer.Colors.Count > 1 || layer.Look != "solid") ? Visibility.Visible : Visibility.Collapsed;
+                Find<StackPanel>("RandomPart").Visibility = uses.Contains("randomness") ? Visibility.Visible : Visibility.Collapsed;
+                Find<WrapPanel>("ReversePart").Visibility = uses.Contains("reverse") ? Visibility.Visible : Visibility.Collapsed;
+                Choose(reverseChip, layer.Reverse);
+                layerRandom.Value = layer.Randomness; Find<TextBlock>("LayerRandomText").Text = layer.Randomness + "%";
                 if (Math.Abs(ToSpeed(layerSpeed.Value) - layer.Speed) > .001) layerSpeed.Value = FromSpeed(layer.Speed);
                 layerSize.Value = layer.Size; layerStrength.Value = layer.Strength;
                 layerSpeedText.Text = layer.Speed.ToString("0.##") + "×"; layerStrengthText.Text = layer.Strength + "%";
                 layerSizeName.Text = (string)looks[layer.Look]["size"];
-                layerSizeText.Text = (bool)looks[layer.Look]["percent"] ? layer.Size + "%" : SizeWord(layer.Size);
+                string units = (string)looks[layer.Look]["units"];
+                layerSizeText.Text = units == "percent" ? layer.Size + "%" : units == "ms" ? Math.Round(20 * Math.Pow(30, layer.Size / 100.0)) + " ms" : SizeWord(layer.Size);
                 ShowColors();
                 Color main = Device.Parse(layer.Colors.OrderByDescending(Vividness).First());
                 double top = Math.Max((int)main.R, Math.Max(main.G, main.B)) / 255.0;
