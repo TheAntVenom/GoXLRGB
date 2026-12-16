@@ -192,7 +192,7 @@
           <WrapPanel x:Name="ColorSwatches" Margin="0,0,0,14"/>
           <StackPanel x:Name="DirectionPart" Margin="0,0,0,12"><TextBlock Text="Direction" Foreground="#B9B9C3" Margin="0,0,0,6"/><WrapPanel x:Name="Directions"/></StackPanel>
           <StackPanel x:Name="SpeedPart">
-            <DockPanel><TextBlock x:Name="LayerSpeedText" DockPanel.Dock="Right"/><TextBlock Text="Speed" Foreground="#B9B9C3"/></DockPanel>
+            <DockPanel><TextBlock x:Name="LayerSpeedText" DockPanel.Dock="Right"/><TextBlock x:Name="LayerSpeedName" Text="Speed" Foreground="#B9B9C3"/></DockPanel>
             <Slider x:Name="LayerSpeed" Minimum="0" Maximum="1" SmallChange=".02" LargeChange=".1" Margin="0,3,0,8"/></StackPanel>
           <StackPanel x:Name="SizePart">
             <DockPanel><TextBlock x:Name="LayerSizeText" DockPanel.Dock="Right"/><TextBlock x:Name="LayerSizeName" Text="Size" Foreground="#B9B9C3"/></DockPanel>

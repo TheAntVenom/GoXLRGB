@@ -302,6 +302,7 @@ function showDesign() {
     $("layerSpeedText").textContent = Math.round(layer.speed * 100) / 100 + "×";
     $("layerStrengthText").textContent = layer.strength + "%";
     $("layerSizeName").textContent = kind.size;
+    $("layerSpeedName").textContent = layer.look === "strobe" ? "Frequency" : "Speed";
     $("layerSizeText").textContent = kind.units === "percent" ? layer.size + "%" : kind.units === "ms" ? Math.round(20 * 30 ** (layer.size / 100)) + " ms" : sizeWord(layer.size);
     showColors(layer);
     const vivid = color => Math.max(...rgb(color)) - Math.min(...rgb(color));

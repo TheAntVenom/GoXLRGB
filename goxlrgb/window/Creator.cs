@@ -579,6 +579,7 @@ namespace GoXLRGB
                 layerSize.Value = layer.Size; layerStrength.Value = layer.Strength;
                 layerSpeedText.Text = layer.Speed.ToString("0.##") + "×"; layerStrengthText.Text = layer.Strength + "%";
                 layerSizeName.Text = (string)looks[layer.Look]["size"];
+                Find<TextBlock>("LayerSpeedName").Text = layer.Look == "strobe" ? "Frequency" : "Speed";
                 string units = (string)looks[layer.Look]["units"];
                 layerSizeText.Text = units == "percent" ? layer.Size + "%" : units == "ms" ? Math.Round(20 * Math.Pow(30, layer.Size / 100.0)) + " ms" : SizeWord(layer.Size);
                 ShowColors();
